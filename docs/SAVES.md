@@ -12,7 +12,7 @@ The title’s Profiles menu selects one of three local players. Each keeps a cam
 
 Classic keeps its existing score in `bonusBest`. Older profiles start with zero in `galeBest` and empty records for newly added stages.
 
-Each of eighteen stage records tracks completion, best score, fastest successful clear, three distinct gem flags, and best rating. A replay merges gems and ratings without discarding earlier achievements. An incomplete attempt does not overwrite a successful best time. Completing stages 1 through 9 advances the campaign. Stage 3 unlocks Sky Sprint; stage 9 unlocks the Sky Trials.
+The catalog contains 12 campaign deliveries and nine Trials. Each stage record tracks completion, best eligible score and time, three distinct gem flags, and best rating. A replay merges gems and ratings without discarding earlier achievements. Stage prerequisites govern campaign advancement. Clearing Cloudvine Drift unlocks Sky Sprint, and clearing the flagship unlocks the Sky Trials.
 
 Records also store `mastery`, with boolean `collector`, `express`, and `untouched` delivery stamps. Missing fields default to false. Earned stamps merge across clears, each awarding one shard once. Active snapshots store `deaths` and `damageTaken`; legacy runs without that history cannot establish Express or Untouched eligibility. New campaign progress resets stamps along with stage records.
 
@@ -38,7 +38,7 @@ Upgrades apply when a new stage instance begins. Sky Sprint uses the selected cl
 
 Continue restores the most recent checkpoint, lives, health, score, acorns, elapsed time, gem flags, collected object IDs, defeated enemy IDs, activated switches, and boss progress. Object IDs are stable hashes of type, coordinates, kind, and duplicate occurrence. Inserting unrelated objects does not renumber existing collectibles or enemies. The original index-based snapshots migrate through a retained ID map. Moving or changing the kind of a persistent object requires an explicit migration.
 
-Temporary power effects and transient hazards are reset on restoration. Falling platforms recover when returning to a checkpoint. A checkpoint restart spends a life. A game over clears the active run; choosing Continue grants a new set of lives and resets the attempt score and timer while retaining the checkpoint and consumed stage objects.
+Temporary power effects and transient hazards reset on restoration. Falling platforms recover when returning to a checkpoint. A checkpoint restart spends a life. A game over clears the active run. Choosing Continue grants a new set of lives and resets the attempt score while retaining active time, the checkpoint and consumed stage objects.
 
 An object's optional `persistentId` preserves its released hash when a placement is corrected. The flight coin-arc helper retains original IDs for ceiling corrections. Existing legacy maps continue to reference these same IDs.
 

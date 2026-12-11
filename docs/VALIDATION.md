@@ -6,6 +6,7 @@ The source baseline was main at 2e0781c and the handheld branch at 29ef947. The 
 
 - Windows local production validation passed 28 content checks, four handheld export checks and 66 Chromium regressions. The controller tests used a virtual standard pad. Chromium touch emulation exercised portrait and landscape flows. The debug Android build completed and its APK signing verification passed.
 - A separate production Chromium regression used only a virtual controller to open the BW1 editor, reject an invalid code and enter BW1-000V8C. The game launched the resulting seed 27 Gale challenge. The two-player regression also saved distinct results under both profile names.
+- The packaged web build started a fresh delivery and accepted movement from the title with external network requests blocked. The run recorded no external requests or missing resources.
 - The clean hosted web and Android jobs passed at 71d776e. The web job installed FFmpeg, confirmed the libopenmpt decoder, ran the actual exporter and uploaded diagnostics. The Android job uploaded its debug APK. [GitHub Actions validation](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/actions/runs/48827357404)
 - An ordinary-keyboard pilot started a fresh Pip profile from the title, bought the vitality upgrade from the Workshop and cleared all 12 deliveries through the Ending. The pilot used one Continue in Airstream Assembly and one on the flagship. With a completed-profile fixture and real movement inputs, it cleared all nine Trial exits. A separate unupgraded Pip run collected every gem and cleared each of the three new deliveries.
 - Automated play completed Normal Stock with each of the five couriers across all three arenas. Fenn versus Mallow also reached results in Easy Stock at Canopy Court, as did the Hard KO Race in the Storm arena. These are scripted observations.
@@ -14,6 +15,15 @@ The source baseline was main at 2e0781c and the handheld branch at 29ef947. The 
 - The Tekko stock firmware, ABI and launcher have yet to be observed from the unit or its TF1-OS card. The Windows preview covers Acorn Trail and Barrel Bridge. Tekko installation, controls, audio, power cycling and sustained performance require the physical unit. Android hardware and first-player human observations are also pending.
 
 Local evidence is under artifacts. Use the campaign and routes reports for per-stage trace data, the Brawl reports for matchup timelines, and gba-emulator/replay.json for the recorded Sprint frames. The release download checksums are listed in artifacts/release/SHA256SUMS.txt. [Build and hardware instructions](HANDHELD.md)
+
+| Area | Observed on this release | Remaining verification |
+| --- | --- | --- |
+| Deliveries and Trials | Fresh Pip profile through the Ending, all nine Trial exits from an unlocked profile, and all nine gems in the three new stages | Complete optional routes with the remaining couriers and get first-player feedback |
+| Campaign state and presentation | Map resume, profile separation, unranked Continue recovery, legacy record handling, all nine powerup effects, and flagship and rematch warnings in both directions with reduced motion and mute | Physical input, small-screen readability and warning audibility |
+| Offline Sprint and Brawl | Two players passed one virtual controller and saved separate BW1 results. Code entry rejected an invalid code and launched Gale. Scripted Brawl reached results in Stock and KO Race across the three difficulty settings | Human matchup observations and physical controls |
+| Android | Local APK built and passed signature verification. The hosted Android job built its APK independently | Install this build and exercise fold, orientation, app lifecycle and audio on a device |
+| GBA | Both classes passed 30 gates and matched the TypeScript replay. Sound output, retry and two-slot SRAM recovery were exercised in mGBA | Tekko stock GBA menu, display scaling, controls, audio and SRAM reload |
+| Native | Windows x64 preview renders and resumes. The portable core clears Acorn Trail and Barrel Bridge | Remaining native stages and modes, verified Tekko firmware and loader, and on-unit gameplay and sustained performance |
 
 ## November 27 controller pass
 
