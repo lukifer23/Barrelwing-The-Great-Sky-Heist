@@ -282,18 +282,23 @@ test('delivery switches identify the machinery they opened and survive an immedi
     [21, 'finch-relay', 'RELAY RESTORED'],
   ] as const) {
     await start(page, levelId);
-    const saved = await page.evaluate(({ id, levelId }) => {
+    const saved = await page.evaluate(id => {
       const game = (window as any).__game;
       const scene = game.scene.getScene('Game');
-      scene.dangerContact(scene.switches.find((sw: any) => sw.id === id).sprite);
+      const trigger = scene.dangers.getChildren().find((object: any) => object.getData('id') === id);
+      scene.dangerContact(trigger);
       const { run } = JSON.parse(localStorage.getItem('barrelwing.save.v1')!);
-      const caption = scene.hud.toastText.text;
-      game.scene.stop('Game');
-      game.scene.start('Game', { levelId, resume: true });
-      return { switches: run.switches, caption };
-    }, { id, levelId });
+      return { switches: run.switches, caption: scene.hud.toastText.text };
+    }, id);
     expect(saved.switches).toContain(id);
     expect(saved.caption).toContain(message);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).__game?.scene.isActive('Title'));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(levelId => {
+      const game = (window as any).__game;
+      return game.scene.isActive('Game') && game.scene.getScene('Game').level.id === levelId;
+    }, levelId);
     await page.waitForFunction(id => (window as any).__game.scene.getScene('Game').switches.some((sw: any) => sw.id === id && sw.used), id);
   }
   expect(errors).toEqual([]);

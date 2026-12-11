@@ -18,7 +18,7 @@ In portrait, Settings → Controls → One-Thumb Portrait places the stick, STOP
 
 ## Controllers
 
-Connect a standard-mapped controller before or during play. D-pad or left stick moves and climbs; South/A confirms and jumps or flaps; East/B goes back in menus and dashes in play; West/X attacks in Brawl; Start pauses. Menus repeat while a direction is held. Settings → Controls → Controller Labels switches between Auto, Standard and Handheld label sets for devices whose physical buttons differ from the browser's reported mapping. A held confirm is cleared on scene changes, and the first controller button unlocks audio.
+Connect a standard-mapped controller before or during play. D-pad or left stick moves and climbs. South confirms and jumps or flaps, East goes back in menus and dashes in play, West attacks in Brawl, and Start pauses. Settings → Gamepad remaps jump, dash and attack and restores the defaults. Settings → Controls → Controller Labels switches between Auto, Standard and Handheld labels. Scene changes consume held confirmation and the game retries audio unlock on controller input.
 
 ## Couriers
 
@@ -38,6 +38,8 @@ Every courier starts with two air flaps and can use permanent upgrades.
 
 Clear Cloudvine Drift to unlock endless flight. On the ready screen, tap the class name or press Left or Right to choose. Classic starts at 110 world units per second with three hearts. Gale starts at 145 with one heart and narrower gates. Press Space, Enter or FLAP to launch. Each local player has a best score for each class.
 
+Open Family Challenge by tapping its button, pressing C or using West on the controller at the ready screen. Generate or enter a BW1 code to fly a fixed course. After defeat, retry, pass the same course to the next local player, or view scores for that code.
+
 ## Pickups
 
 | Pickup | Effect |
@@ -53,7 +55,7 @@ Clear Cloudvine Drift to unlock endless flight. On the ready screen, tap the cla
 | Extra Life | Adds one life and restores health |
 | Acorn Nova | Immediately blasts enemies and wooden barrels within 150 world units |
 | Priority Pay | Doubles acorn points, including combo bonuses, for 10 seconds before upgrades |
-| Wind Crystal | Refills air flap charges |
+| Wind Crystal | Refills air flap charges and gives 0.9 seconds of protection in a wind channel |
 
 Timed powers appear in the HUD with names and remaining seconds. Shield remains until it blocks a hit. Acorn Nova is an immediate burst, not an ability button. It does not bypass the boss's vulnerability rules or destroy armored barrels.
 
@@ -63,13 +65,13 @@ A clear earns Bronze. Each stage has its own score requirements for Silver and G
 
 Replaying a stage without improving its saved gems or rating does not create more shards. Temporary pickups and permanent upgrades are separate systems.
 
-Delivery stamps add three optional goals to every campaign stage and trial. All Gems requires all three gems in the run. Express requires beating par without losing a life, including checkpoint restarts. Untouched requires no health damage or lost lives; shields may absorb hits. Each stamp earns one shard once and remains earned across replays. The HUD tracks current eligibility, while the map and results show saved stamps. Damage and lost-life history survive reload and Continue even when Continue resets the attempt timer.
+Delivery stamps add three optional goals to every campaign stage and trial. All Gems requires all three gems in the run. Express requires beating par without losing a life, including checkpoint restarts. Untouched requires no health damage or lost lives. Shields may absorb hits. Each stamp earns one shard once and remains earned across replays. The HUD tracks current eligibility, while the map and results show saved stamps. Damage, lost lives and active time survive reload and Continue.
 
 Each nine shards earned raises your courier level. The map shows distance to the next level. Buying upgrades spends the balance while preserving the level. Completing the campaign opens nine Sky Trials. Lightning Exchange offers a coated run across the live deck and a high route over the wires. Reedbank Crossing pairs low ferries with falling planks on the high route. The Sorting Office trial offers a lower conveyor-yard route and an overhead gem and acorn line.
 
 ## Checkpoints and lives
 
-Flags heal the courier and save a checkpoint. Losing all hearts or falling spends a life and returns to the checkpoint. A manual checkpoint restart also spends a life. At game over, Continue grants another set of starting lives and resets the attempt score and timer. Saved completed-stage records and permanent upgrades remain.
+Flags heal the courier and save a checkpoint. Losing all hearts or falling spends a life and returns to the checkpoint. Pause asks for confirmation before spending a life at the checkpoint or restarting the delivery. At game over, Continue grants a new set of lives and resets the attempt score. Active time is retained and the attempt becomes ineligible for ranked score, ranked time and the time bonus.
 
 Closing the app saves run progress, but restoration starts at the latest checkpoint rather than at the exact airborne position. Temporary powers and transient hazards reset. See [SAVES.md](SAVES.md) for the stored fields.
 
