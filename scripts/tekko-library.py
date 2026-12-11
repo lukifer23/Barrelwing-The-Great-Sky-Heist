@@ -77,7 +77,10 @@ def recover(folder, records, keys, dest):
     require(stat.S_ISREG(image.lstat().st_mode), 'Need a regular raw image')
     require(image.stat().st_size == int((folder / 'bytes').read_text()), 'Incomplete image')
     expected = (folder / 'SHA256SUMS').read_text().split()[0]
-    require(expected == (folder / 'source.sha256').read_text().split()[0], 'Source mismatch')
+    # A second source-card pass may be waived by the owner. The independent
+    # comparison then covers the two backup files only.
+    proofs = [folder / name for name in ('source.sha256', 'images-match') if (folder / name).is_file()]
+    require(proofs and all(p.read_text().split()[0] == expected for p in proofs), 'Missing or conflicting verification')
     with image.open('rb') as source:
         require(hashlib.file_digest(source, 'sha256').hexdigest() == expected, 'Image hash mismatch')
     table = json.loads(subprocess.check_output(['sfdisk', '--json', image]))['partitiontable']

@@ -26,6 +26,12 @@ dest=$(python3 "$tool" . --extract 'gba/Sample One.gba')
 cmp sample "$dest/gba/Sample One.gba"
 (cd "$dest" && sha256sum -c recovered.sha256)
 sha256sum -c SHA256SUMS
+mv source.sha256 images-match
+dest=$(python3 "$tool" . --extract 'gba/Sample One.gba')
+cmp sample "$dest/gba/Sample One.gba"
+echo 'invalid' > images-match
+if python3 "$tool" . --extract 'gba/Sample One.gba' >mismatch.log 2>&1; then exit 1; fi
+grep -q 'Missing or conflicting verification' mismatch.log
 echo '{"path":"../escape"}' >>inventory.jsonl
 if python3 "$tool" . >invalid.log 2>&1; then exit 1; fi
 grep -q 'Unsafe inventory path' invalid.log

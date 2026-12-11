@@ -54,17 +54,17 @@ Preliminary read-only analysis of copied partitions found a SquashFS SYSTEM iden
 
 The active storage configuration lists /storage/roms/gba with .gba, .zip, .7z and uppercase equivalents. It defaults to libretro mGBA. Confirm per-game overrides, SRAM paths and menu refresh physically. An ARM hard-float libretro core is a candidate for a diagnostic. A general executable loader and PortMaster support are unproven. Do not replace stock cores. No native handheld deployment is verified.
 
-Keep raw media, inventories, restore logs and checksums outside Git. Verify full map coverage, length, matching source and both image hashes, partitions and read-only content before making changes. Prefer a separately approved spare clone. Require explicit working-card and keep-list approval. Preserve BIOS, saves, states, dependencies and metadata. Never use a backup drive as a restore target.
+Keep raw media, inventories, restore logs and checksums outside Git. Verify full map coverage, length, matching backup file hashes, partitions and read-only content before making changes. Prefer a separately approved spare clone. Require explicit working-card and keep-list approval. Preserve BIOS, saves, states, dependencies and metadata. Never use a backup drive as a restore target.
 
 ### Private review and selective recovery
 
-Run `bash tests/tekko-library.sh` to test the read-only image workflow on a disposable FAT32 fixture. The library tool has no deletion or device-write mode. Run it from a private folder outside the checkout. Set TOOL to the absolute path of scripts/tekko-library.py and BACKUP to the verified private folder with factory.img, bytes, SHA256SUMS, source.sha256 and inventory.jsonl.
+Run `bash tests/tekko-library.sh` to test the read-only image workflow on a disposable FAT32 fixture. The library tool has no deletion or device-write mode. Run it from a private folder outside the checkout. Set TOOL to the absolute path of scripts/tekko-library.py and BACKUP to the verified private folder with factory.img, bytes, SHA256SUMS, inventory.jsonl and a comparison record (source.sha256 for a second device read or images-match for matching backup files).
 
 ```bash
 python3 "$TOOL" "$BACKUP"
 python3 "$TOOL" "$BACKUP" --extract "$EXACT_RELATIVE_PATH"
 ```
 
-Review generates by-system.json and review.jsonl in a new folder. Unknown systems are protected, and archives need dependency review. Extract checks image and source hashes, then stages the requested file in another new folder and records a SHA-256 digest. Include all companion paths as separate arguments. It leaves the media untouched. Review artwork, launcher metadata and dependencies before reinstalling. The inventory is specific to this FAT32 partition-one layout and must stay private.
+Review generates by-system.json and review.jsonl in a new folder. Unknown systems are protected, and archives need dependency review. Extract checks the image digest against the comparison record, then stages the requested file in another new folder and records a SHA-256 digest. Include all companion paths as separate arguments. It leaves the media untouched. Review artwork, launcher metadata and dependencies before reinstalling. The inventory is specific to this FAT32 partition-one layout and must stay private.
 
 The current emulator run also exercises B from Ready after retry, after choosing either class and after a family challenge. It verifies unchanged SRAM each time. The final check stages the verified ROM, app icon and a separate XML entry under a new artifacts/tekko-* directory. The XML entry must be merged with the verified launcher list on an approved working card. Never overwrite a gamelist with that fragment.
