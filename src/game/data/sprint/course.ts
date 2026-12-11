@@ -41,6 +41,8 @@ export class SprintCourse {
     this.rng = (seed >>> 0) || 1;
   }
 
+  get nextGateX(): number { return this.nextX; }
+
   next(speed: number, elapsedMs: number): CourseGate {
     const rules = SPRINT_CLASSES[this.sprintClass];
     let step = range(this.rng, rules.gap[0], rules.gap[1]);

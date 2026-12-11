@@ -4,6 +4,7 @@ import { AudioManager } from '../systems/AudioManager';
 import { SaveManager } from '../systems/SaveManager';
 import { Menu, addPanel } from '../ui/Menu';
 import { bindGamepadActions, bindMenuGamepad } from '../ui/MenuInput';
+import { MAIN_LEVELS } from '../data/levels';
 
 export class TitleScene extends Phaser.Scene {
   private menu!: Menu;
@@ -45,6 +46,9 @@ export class TitleScene extends Phaser.Scene {
       if (this.startedMusic) return;
       this.startedMusic = true; AudioManager.playMusic('title', { fade: 500 });
     };
+    const context = this.game.sound instanceof Phaser.Sound.WebAudioSoundManager ? this.game.sound.context : null;
+    const onAudioState = () => { if (context?.state === 'running' && this.scene.isActive()) startMusic(); };
+    context?.addEventListener('statechange', onAudioState);
     this.input.once('pointerdown', startMusic);
     this.input.keyboard?.once('keydown', startMusic);
     this.time.delayedCall(120, () => { if (!this.game.sound.locked) startMusic(); });
@@ -54,6 +58,7 @@ export class TitleScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.RESUME, this.resize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.resize);
+      context?.removeEventListener('statechange', onAudioState);
       this.events.off(Phaser.Scenes.Events.RESUME, this.resize);
       this.input.keyboard?.off('keydown', onKey);
       this.input.keyboard?.off('keydown', startMusic);
@@ -130,7 +135,12 @@ export class TitleScene extends Phaser.Scene {
     const run = SaveManager.get().run;
     if (run) this.scene.start('Game', { levelId: run.levelId, resume: true }); else this.scene.start('WorldMap');
   }
-  private startNewGame(): void { SaveManager.resetProgress(); AudioManager.stopMusic(300); this.scene.start('Game', { levelId: 1 }); }
+  private startNewGame(): void {
+    const opening = !SaveManager.hasProgress();
+    SaveManager.resetProgress();
+    AudioManager.stopMusic(300);
+    this.scene.start('Game', { levelId: MAIN_LEVELS[0].id, opening });
+  }
 
   private confirmNewGame(): void {
     if (this.modal) return;

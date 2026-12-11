@@ -42,7 +42,7 @@ Clear Cloudvine Drift to unlock endless flight. On the ready screen, tap the cla
 
 | Pickup | Effect |
 | --- | --- |
-| Acorn | Score; consecutive pickups build a combo; every 100 acorns grants a life |
+| Acorn | Score; consecutive pickups build a combo; collecting 40 acorns in the same delivery grants one extra life |
 | Sky Gem | 500 points; three distinct gems per stage |
 | Shield | Blocks one damaging hit |
 | Speed Boost | 35% faster running for 12 seconds before upgrades |

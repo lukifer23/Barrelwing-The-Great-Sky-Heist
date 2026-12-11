@@ -10,13 +10,12 @@ export class InputManager {
   attackBufferMs = 0;
   dashAim = 0;
   attackAim = 0;
-  private get aim(): number { return this.up ? -1 : this.down ? 1 : 0; }
   pressedPause = false;
   pressedRestart = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    this.actions = new ActionInput();
+    this.actions = new ActionInput({ context: 'gameplay' });
     scene.input.keyboard?.addCapture([
       Phaser.Input.Keyboard.KeyCodes.SPACE,
       Phaser.Input.Keyboard.KeyCodes.UP,
@@ -32,8 +31,8 @@ export class InputManager {
     this.dashBufferMs = Math.max(0, this.dashBufferMs - dtMs);
     this.actions.update();
     if (this.actions.consume('jump')) this.jumpBufferMs = 135;
-    if (this.actions.consume('attack')) { this.attackBufferMs = 140; this.attackAim = this.aim; }
-    if (this.actions.consume('dash')) { this.dashBufferMs = 140; this.dashAim = this.aim; }
+    if (this.actions.consume('attack')) { this.attackBufferMs = 140; this.attackAim = this.actions.aimAtPress('attack'); }
+    if (this.actions.consume('dash')) { this.dashBufferMs = 140; this.dashAim = this.actions.aimAtPress('dash'); }
     if (this.actions.consume('pause')) this.pressedPause = true;
     if (this.actions.consume('restart')) this.pressedRestart = true;
   }
@@ -72,7 +71,7 @@ export class InputManager {
 
   get up(): boolean { return this.actions.up; }
   get down(): boolean { return this.actions.down; }
-  get jumpHeld(): boolean { return this.actions.held('jump') || this.actions.held('confirm'); }
+  get jumpHeld(): boolean { return this.actions.held('jump'); }
   get attackHeld(): boolean { return this.actions.held('attack'); }
 
   reset(): void {

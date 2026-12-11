@@ -14,9 +14,9 @@ The [project audit](docs/AUDIT.md) records corrected gameplay and performance is
 
 ## The game
 
-- Nine campaign stages across Verdant Canopy, the Copperworks, and the Storm Above.
+- Twelve campaign stages across Verdant Canopy, the Copperworks, and the Storm Above, including three chapter deliveries.
 - Nine post-campaign Sky Trials, including a Baron rematch, the live deck at Lightning Exchange, and the ferries and falling planks at Reedbank Crossing.
-- Sky Sprint unlocks after Cloudvine Drift. Classic gives you three hearts. Gale gives you one heart, higher speed and tighter gates. Each class saves its own record.
+- Sky Sprint unlocks after Cloudvine Drift. Classic gives you three hearts. Gale gives you one heart, higher speed and tighter gates. Family Challenge shares a course using a BW1 code and keeps local results by seed and class.
 - Running, variable-height jumps, air flaps, buffered jumps, coyote time, ladders, drop-through platforms, and a barrel-smashing dash.
 - Moving platforms, conveyors, springs, switches, gates, steam vents, lightning, updrafts, and falling platforms.
 - Lane drakes lock onto your altitude before charging. Other hazards include four barrel variants and a three-phase boss with attack warnings and vulnerable windows.
@@ -76,7 +76,7 @@ The app supports portrait, landscape, and changing foldable display sizes. Gamep
 
 ## Handheld / GBA development
 
-The same repository can export deterministic handheld data and assets and build a Butano Sky Sprint ROM once the GBA sprite packing is finished. The exporter reads only committed runtime art; `_assets_src/` is not required.
+The same repository exports deterministic handheld data and builds the separate Butano Sky Sprint GBA edition. The exporter reads the committed runtime art.
 
 ```sh
 npm run export:handheld
@@ -85,7 +85,7 @@ npm run test:handheld
 npm run rom:gba
 ```
 
-The GBA runtime is pinned to Butano 21.10.1 and a devkitARM container image. The current source and toolchain are in place, but the ROM is not yet built: Butano requires GBA-sized sprite sheets, while the exporter still emits browser-sized frames. See [docs/HANDHELD.md](docs/HANDHELD.md) for the exact blocker, toolchain, controls, save contract and Tekko arrival checklist.
+The SDL native desktop preview runs Acorn Trail and Barrel Bridge. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
 
 ## Controls
 
@@ -104,7 +104,7 @@ The GBA runtime is pinned to Butano 21.10.1 and a devkitARM container image. The
 | Enter | Confirm |
 | U on the map | Windtail Workshop |
 
-A standard-mapped controller uses D-pad/left stick to move, South/A to confirm and jump or flap, East/B to go back and dash, West/X to attack in Brawl, and Start to pause. Controller labels can be switched to a handheld preset in Settings → Controls.
+A standard-mapped controller uses the D-pad or left stick to move. South confirms in menus, East goes back, and Start pauses. The default gameplay bindings are South for jump or flap, East for dash, and West for Brawl attacks. Settings → Gamepad remaps gameplay buttons and restores the defaults. Settings → Controls selects printed button labels.
 
 On touch screens, use the analog movement joystick, JUMP, DASH, and PAUSE buttons. Move the stick gently to walk or fully to run. Push up or down to climb ladders. Hold JUMP for height; tap again in the air to flap. Movement and jumping can be held together. Buttons show remaining air flaps and action recharge; DASH is hidden during flight. In Brawl, hold HIT to repeat attacks as they recharge. The field guide explains touch, keyboard, and powerups. In Settings → Controls, One-Thumb Portrait groups actions on one side. Release the stick to keep moving, tap STOP to brake, and use Left Handed to mirror the controls. Menus support tapping. Android Back pauses gameplay or returns from a menu.
 

@@ -75,6 +75,7 @@ export interface LevelDef {
   /** Optional starting phase for rematch encounters. */
   bossPhase?: number;
   intro: string;
+  delivery?: { parcel: string; recipient: string; arrival: string };
 }
 
 export const THEMES: Record<ThemeId, {

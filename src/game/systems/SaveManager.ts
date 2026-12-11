@@ -1,5 +1,8 @@
 import { SPRINT_CLASSES, type SprintClass } from '../data/sprint';
+import { MAX_CHALLENGE_SEED, type Challenge } from '../data/sprint/challenge';
+import { SPRINT_RULESET } from '../data/sprint/run';
 import { TOTAL_LEVELS, TRIAL_IDS } from '../data/progression';
+import { getLevel, LEVELS, MAIN_LEVELS, nextStage } from '../data/levels';
 import { emptyMastery, STAMPS, type Mastery } from '../data/mastery';
 import { emptyBrawlRecord, MATCH_LENGTH, type BrawlRecord, type BrawlRun, type BrawlOptions, type BrawlPreset } from '../data/brawl';
 import legacyObjectIds from '../data/legacyObjectIds.json';
@@ -11,7 +14,9 @@ import { emptyUpgrades, UPGRADES, UPGRADE_COSTS, upgradeStats, type UpgradeKind,
 export interface LevelRecord {
   completed: boolean;
   bestScore: number;
+  legacyScore: number;
   bestTimeMs: number;
+  legacyTimeMs: number;
   gems: [boolean, boolean, boolean];
   rating: 0 | 1 | 2 | 3; // 0 none, 1 bronze, 2 silver, 3 gold
   mastery: Mastery;
@@ -30,7 +35,13 @@ export interface Settings {
   haptics: boolean;
   showFps: boolean;
   controllerPreset: 'auto' | 'standard' | 'handheld';
+  padBindings: PadBindings;
 }
+
+export const PAD_BUTTONS = [0, 1, 2, 3, 4, 5] as const;
+export type PadButton = typeof PAD_BUTTONS[number];
+export type PadBindings = { jump: PadButton; dash: PadButton; attack: PadButton };
+export const defaultPadBindings = (): PadBindings => ({ jump: 0, dash: 1, attack: 2 });
 
 export interface RunSnapshot {
   levelId: number;
@@ -51,7 +62,25 @@ export interface RunSnapshot {
   objectVersion: 2;
   deaths: number;
   damageTaken: number;
+  attempt?: AttemptHistory;
 }
+
+export const CAMPAIGN_RULESET = 1;
+export interface AttemptHistory {
+  ruleset: number;
+  checkpointActivations: number;
+  checkpointReturns: number;
+  continues: number;
+  assistance: 'standard' | 'unknown';
+}
+
+export const newAttempt = (): AttemptHistory => ({
+  ruleset: CAMPAIGN_RULESET,
+  checkpointActivations: 0,
+  checkpointReturns: 0,
+  continues: 0,
+  assistance: 'standard',
+});
 
 export const PROFILE_SLOTS = [1, 2, 3] as const;
 export type ProfileSlot = typeof PROFILE_SLOTS[number];
@@ -64,6 +93,7 @@ export interface ProfileData {
   bonusUnlocked: boolean;
   bonusBest: number;
   galeBest: number;
+  challengeRuns: ChallengeRun[];
   completedGame: boolean;
   totalScore: number;
   settings: Settings;
@@ -75,6 +105,19 @@ export interface ProfileData {
   brawlRun: BrawlRun | null;
   brawlPreset: BrawlPreset | null;
 }
+
+export interface ChallengeRun extends Challenge {
+  ruleset: number;
+  assistance: 'standard';
+  player: string;
+  score: number;
+  distance: number;
+  ticks: number;
+  sequence: number;
+}
+
+const compareChallengeRuns = (a: ChallengeRun, b: ChallengeRun) =>
+  b.score - a.score || b.distance - a.distance || b.ticks - a.ticks || a.sequence - b.sequence;
 
 export interface SaveData extends ProfileData {
   slot: ProfileSlot;
@@ -105,14 +148,21 @@ function settingsFrom(raw: Partial<Settings> | undefined): Settings {
     shake: finite(raw?.shake, d.shake, 1), muted: raw?.muted === true, reducedMotion: raw?.reducedMotion === true,
     touchScale: Math.max(0.75, finite(raw?.touchScale, 1, 1.5)), touchOpacity: Math.max(0.25, finite(raw?.touchOpacity, 0.75, 1)),
     oneHanded: raw?.oneHanded === true, leftHanded: raw?.leftHanded === true, haptics: raw?.haptics !== false, showFps: raw?.showFps === true,
-    controllerPreset: preset };
+    controllerPreset: preset, padBindings: cleanPadBindings(raw?.padBindings) };
 }
 
+function cleanPadBindings(raw?: PadBindings): PadBindings {
+  if (raw && PAD_BUTTONS.includes(raw.jump) && PAD_BUTTONS.includes(raw.dash) && PAD_BUTTONS.includes(raw.attack)
+    && new Set([raw.jump, raw.dash, raw.attack]).size === 3) return { jump: raw.jump, dash: raw.dash, attack: raw.attack };
+  return defaultPadBindings();
+}
 
 const emptyLevel = (): LevelRecord => ({
   completed: false,
   bestScore: 0,
+  legacyScore: 0,
   bestTimeMs: 0,
+  legacyTimeMs: 0,
   gems: [false, false, false],
   rating: 0,
   mastery: emptyMastery(),
@@ -126,18 +176,19 @@ export const defaultSettings = (): Settings => ({
   reducedMotion: false,
   touchScale: 1, touchOpacity: 0.75, leftHanded: false, oneHanded: false, haptics: true, showFps: false,
   controllerPreset: 'auto',
+  padBindings: defaultPadBindings(),
 });
 
 function emptyProfile(): ProfileData {
   const levels: Record<number, LevelRecord> = {};
-  for (let i = 1; i <= TOTAL_LEVELS; i++) levels[i] = emptyLevel();
+  for (const stage of LEVELS) levels[stage.id] = emptyLevel();
   return {
     version: VERSION,
     revision: 0,
     levels,
-    unlocked: 1,
+    unlocked: MAIN_LEVELS[0].id,
     bonusUnlocked: false,
-    bonusBest: 0, galeBest: 0,
+    bonusBest: 0, galeBest: 0, challengeRuns: [],
     completedGame: false,
     totalScore: 0,
     settings: defaultSettings(),
@@ -153,7 +204,8 @@ export function emptySave(): SaveData {
 
 export class SaveManager {
   private static data: SaveData | null = null;
-  private static nativeWrite: Promise<void> = Promise.resolve();
+  private static nativeWrite?: Promise<void>;
+  private static pendingNativeSnapshot?: string;
 
   static async initialize(): Promise<void> {
     if (!Capacitor.isNativePlatform()) { this.get(); return; }
@@ -214,13 +266,15 @@ export class SaveManager {
   private static migrateProfile(raw: Partial<ProfileData>): ProfileData {
     const base = emptyProfile();
     const levels = { ...base.levels };
-    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+    for (const { id: i } of LEVELS) {
       const rec = raw.levels?.[i];
       if (rec && typeof rec === 'object') {
         levels[i] = {
           completed: !!rec.completed,
-          bestScore: Number.isFinite(rec.bestScore) ? Math.max(0, rec.bestScore) : 0,
-          bestTimeMs: Number.isFinite(rec.bestTimeMs) ? Math.max(0, rec.bestTimeMs) : 0,
+          bestScore: rec.legacyScore === undefined ? 0 : finite(rec.bestScore),
+          legacyScore: finite(rec.legacyScore ?? rec.bestScore),
+          bestTimeMs: rec.legacyTimeMs === undefined ? 0 : finite(rec.bestTimeMs),
+          legacyTimeMs: finite(rec.legacyTimeMs ?? rec.bestTimeMs),
           gems: [
             !!(rec.gems && rec.gems[0]),
             !!(rec.gems && rec.gems[1]),
@@ -232,15 +286,28 @@ export class SaveManager {
       }
     }
     const cloverUnlocked = raw.cloverUnlocked === true || earnedShards(levels) >= 9;
+    const storedFrontier = getLevel(raw.unlocked ?? 0);
+    const completed = MAIN_LEVELS.filter(stage => levels[stage.id].completed);
+    const frontierOrder = Math.max(
+      storedFrontier?.kind === 'campaign' ? storedFrontier.order : 1,
+      ...completed.map(stage => nextStage(stage)?.order ?? stage.order),
+    );
     return {
       version: VERSION,
       revision: Math.floor(finite(raw.revision)),
       levels,
-      unlocked: Math.max(Math.floor(finite(raw.unlocked, 1, 9)), 1, ...Object.entries(levels).filter(([id, l]) => +id <= 9 && l.completed).map(([id]) => Math.min(9, +id + 1))),
-      bonusUnlocked: raw.bonusUnlocked === true || levels[3].completed,
+      unlocked: MAIN_LEVELS[frontierOrder - 1].id,
+      bonusUnlocked: raw.bonusUnlocked === true || completed.some(stage => stage.unlocksSprint),
       bonusBest: Number.isFinite(raw.bonusBest) ? Math.max(0, raw.bonusBest!) : 0,
       galeBest: finite(raw.galeBest),
-      completedGame: raw.completedGame === true || levels[9].completed,
+      challengeRuns: Array.isArray(raw.challengeRuns) ? raw.challengeRuns.filter(entry =>
+        entry && Number.isInteger(entry.seed) && entry.seed >= 0 && entry.seed <= MAX_CHALLENGE_SEED &&
+        (entry.category === 'classic' || entry.category === 'gale') &&
+        Number.isInteger(entry.ruleset) && entry.assistance === 'standard' &&
+        typeof entry.player === 'string' && /^PLAYER [1-3]$/.test(entry.player) &&
+        [entry.score, entry.distance, entry.ticks, entry.sequence].every(n => Number.isSafeInteger(n) && n >= 0),
+      ).slice(0, 200) : [],
+      completedGame: raw.completedGame === true || completed.some(stage => stage.finale),
       totalScore: Number.isFinite(raw.totalScore) ? Math.max(0, raw.totalScore!) : 0,
       settings: settingsFrom(raw.settings),
       upgrades: this.cleanUpgrades(raw.upgrades, levels),
@@ -266,7 +333,7 @@ export class SaveManager {
   }
 
   private static cleanRun(raw: RunSnapshot | null | undefined): RunSnapshot | null {
-    if (!raw || !Number.isInteger(raw.levelId) || raw.levelId < 1 || raw.levelId > TOTAL_LEVELS || finite(raw.lives) < 1) return null;
+    if (!raw || !getLevel(raw.levelId) || finite(raw.lives) < 1) return null;
     if (!Number.isFinite(raw.checkpoint?.x) || !Number.isFinite(raw.checkpoint?.y)) return null;
     return {
       levelId: raw.levelId, checkpoint: { x: finite(raw.checkpoint.x, 0, 10000), y: finite(raw.checkpoint.y, 0, 10000) },
@@ -279,6 +346,13 @@ export class SaveManager {
       bossDefeated: raw.bossDefeated === true, bossHp: Math.floor(finite(raw.bossHp, 6, 6)), bossPhase: Math.max(1, Math.floor(finite(raw.bossPhase, 1, 3))), character: characterId(raw.character),
       // Older runs have no hit history and cannot establish a clean delivery.
       deaths: Math.floor(finite(raw.deaths, 1)), damageTaken: Math.floor(finite(raw.damageTaken, 1)),
+      attempt: {
+        ruleset: Math.floor(finite(raw.attempt?.ruleset)),
+        checkpointActivations: Math.floor(finite(raw.attempt?.checkpointActivations)),
+        checkpointReturns: Math.floor(finite(raw.attempt?.checkpointReturns)),
+        continues: Math.floor(finite(raw.attempt?.continues)),
+        assistance: raw.attempt?.assistance === 'standard' ? 'standard' : 'unknown',
+      },
     };
   }
 
@@ -293,15 +367,11 @@ export class SaveManager {
     this.get().revision++;
     const serialized = JSON.stringify(this.get());
     if (Capacitor.isNativePlatform()) {
-      this.nativeWrite = this.nativeWrite.catch(() => undefined).then(async () => {
-        if (Capacitor.getPlatform() === 'android') {
-          await androidJournal.write({ snapshot: serialized });
-          return;
-        }
-        await Preferences.set({ key: KEY, value: serialized });
-        await Preferences.set({ key: BACKUP_KEY, value: serialized });
-      });
-      void this.nativeWrite.catch(() => { this.storageAvailable = false; });
+      this.pendingNativeSnapshot = serialized;
+      if (!this.nativeWrite) {
+        this.nativeWrite = Promise.resolve().then(() => this.drainNativeWrites());
+        void this.nativeWrite.catch(() => { this.storageAvailable = false; });
+      }
     }
     try {
       localStorage.setItem(KEY, serialized);
@@ -313,6 +383,26 @@ export class SaveManager {
     try { localStorage.setItem(BACKUP_KEY, serialized); } catch { /* Primary save succeeded. */ }
   }
 
+  private static async drainNativeWrites(): Promise<void> {
+    try {
+      while (this.pendingNativeSnapshot !== undefined) {
+        const snapshot = this.pendingNativeSnapshot;
+        this.pendingNativeSnapshot = undefined;
+        try {
+          if (Capacitor.getPlatform() === 'android') await androidJournal.write({ snapshot });
+          else {
+            await Preferences.set({ key: KEY, value: snapshot });
+            await Preferences.set({ key: BACKUP_KEY, value: snapshot });
+          }
+        } catch (error) {
+          if (this.pendingNativeSnapshot === undefined) throw error;
+        }
+      }
+    } finally {
+      this.nativeWrite = undefined;
+    }
+  }
+
   static saveRun(run: RunSnapshot | null): void {
     this.get().run = run;
     this.save();
@@ -320,7 +410,7 @@ export class SaveManager {
 
   /** Await queued native persistence before verifying it or leaving a session. */
   static async flush(): Promise<void> {
-    await this.nativeWrite;
+    while (this.nativeWrite) await this.nativeWrite;
   }
 
   static get shards(): number {
@@ -383,34 +473,37 @@ export class SaveManager {
 
   static hasProgress(): boolean {
     const d = this.get();
-    return !!d.run || d.unlocked > 1 || Object.values(d.levels).some(l => l.completed);
+    return !!d.run || d.unlocked !== MAIN_LEVELS[0].id || Object.values(d.levels).some(l => l.completed);
   }
 
   static resetProgress(): void {
     const revision = this.get().revision;
     const settings = { ...this.get().settings };
     const selectedCharacter = this.get().selectedCharacter;
-    const { brawl, brawlRun, brawlPreset, bonusBest, galeBest, cloverUnlocked, slot, otherProfiles } = this.get();
+    const { brawl, brawlRun, brawlPreset, bonusBest, galeBest, challengeRuns, cloverUnlocked, slot, otherProfiles } = this.get();
     this.data = { ...emptyProfile(), slot, otherProfiles };
     // Reset is a newer save too; retain ordering against older recovery copies.
     this.data.revision = revision;
     this.data.settings = settings;
     this.data.selectedCharacter = selectedCharacter; this.data.cloverUnlocked = cloverUnlocked;
     this.data.brawlPreset = brawlPreset; this.data.brawl = brawl; this.data.brawlRun = brawlRun; this.data.bonusBest = bonusBest; this.data.galeBest = galeBest;
+    this.data.challengeRuns = challengeRuns;
     this.save();
   }
 
   static recordLevel(
     id: number,
-    result: { score: number; timeMs: number; gems: [boolean, boolean, boolean]; completed: boolean; mastery?: Mastery; rating?: 1 | 2 | 3 },
+    result: { score: number; timeMs: number; gems: [boolean, boolean, boolean]; completed: boolean; mastery?: Mastery; rating?: 1 | 2 | 3; rankedScore?: boolean; rankedTime?: boolean },
   ): LevelRecord {
     const d = this.get();
     const prev = d.levels[id] ?? emptyLevel();
     const merged: LevelRecord = {
       completed: prev.completed || result.completed,
-      bestScore: Math.max(prev.bestScore, result.score),
-      bestTimeMs: result.completed && result.timeMs > 0
+      bestScore: result.rankedScore === false ? prev.bestScore : Math.max(prev.bestScore, result.score),
+      legacyScore: prev.legacyScore,
+      bestTimeMs: result.completed && result.rankedTime !== false && result.timeMs > 0
         ? (prev.bestTimeMs === 0 ? result.timeMs : Math.min(prev.bestTimeMs, result.timeMs)) : prev.bestTimeMs,
+      legacyTimeMs: prev.legacyTimeMs,
       gems: [
         prev.gems[0] || result.gems[0],
         prev.gems[1] || result.gems[1],
@@ -424,9 +517,13 @@ export class SaveManager {
     if (result.completed) {
       if (d.run?.levelId === id) d.run = null;
       d.totalScore += Math.max(0, result.score);
-      if (id <= 9) d.unlocked = Math.max(d.unlocked, Math.min(9, id + 1));
-      if (id === 3) d.bonusUnlocked = true;
-      if (id === 9) d.completedGame = true;
+      const stage = getLevel(id);
+      if (stage?.kind === 'campaign') {
+        const next = nextStage(stage);
+        if (next && next.order > (getLevel(d.unlocked)?.order ?? 0)) d.unlocked = next.id;
+        if (stage.unlocksSprint) d.bonusUnlocked = true;
+        if (stage.finale) d.completedGame = true;
+      }
     }
     this.save();
     return merged;
@@ -441,14 +538,33 @@ export class SaveManager {
     }
   }
 
+  static recordChallenge(challenge: Challenge, score: number, distance: number, ticks: number): void {
+    const save = this.get();
+    save.challengeRuns.unshift({ ...challenge, ruleset: SPRINT_RULESET, assistance: 'standard', player: `PLAYER ${save.slot}`,
+      score, distance: Math.floor(distance), ticks, sequence: save.revision + 1 });
+    save.challengeRuns.length = Math.min(save.challengeRuns.length, 200);
+    this.save();
+  }
+
+  static challengeLeaderboard(challenge: Challenge): ChallengeRun[] {
+    const save = this.get();
+    return [save, ...Object.values(save.otherProfiles)].flatMap(profile => profile?.challengeRuns ?? [])
+      .filter(run => run.ruleset === SPRINT_RULESET && run.assistance === 'standard' && run.seed === challenge.seed && run.category === challenge.category)
+      .sort(compareChallengeRuns).slice(0, 3);
+  }
+
   static isUnlocked(id: number): boolean {
     const d = this.get();
-    return Number.isInteger(id) && id >= 1 && id <= 9 && (id <= d.unlocked || !!d.levels[id]?.completed);
+    const stage = getLevel(id);
+    return stage?.kind === 'campaign' && (
+      stage.order <= (getLevel(d.unlocked)?.order ?? 0) ||
+      stage.prerequisites.every(required => d.levels[required]?.completed)
+    );
   }
 
   /** Main levels use progression; trials require a finished campaign. */
   static isLevelAvailable(id: number): boolean {
-    if (Number.isInteger(id) && id >= 10 && id <= TOTAL_LEVELS) return this.get().completedGame;
+    if (getLevel(id)?.kind === 'trial') return this.get().completedGame;
     return this.isUnlocked(id);
   }
 

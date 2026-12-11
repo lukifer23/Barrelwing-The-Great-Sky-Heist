@@ -101,6 +101,16 @@ export class Menu {
     this.labels.forEach(label => { if (label.input) label.input.enabled = active; });
   }
 
+  destroy(): void {
+    this.active = false;
+    for (const marker of this.markers) {
+      this.scene.tweens.killTweensOf(marker);
+      marker.destroy();
+    }
+    for (const label of this.labels) label.destroy();
+    this.hint?.destroy();
+  }
+
   move(dir: number): void {
     if (!this.active) return;
     if (!this.enabled.some(Boolean)) return;

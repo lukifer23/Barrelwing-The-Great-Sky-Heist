@@ -1,11 +1,11 @@
-import { TOTAL_LEVELS } from '../../src/game/data/progression';
+import { LEVELS } from '../../src/game/data/levels';
 import { test, expect, type Page } from '@playwright/test';
 
 import { boot, start } from './helpers';
 
 test('all authored stages load with unique gems and configured physics; restarts do not leak handlers', async ({ page }) => {
   const errors = await boot(page);
-  for (let id = 1; id <= TOTAL_LEVELS; id++) {
+  for (const { id } of LEVELS) {
     await start(page, id);
     const state = await page.evaluate(() => {
       const s = (window as any).__game.scene.getScene('Game');
@@ -91,9 +91,9 @@ test('sprint restarts reset score, and long runs release collected coins and old
   await page.waitForFunction(() => (window as any).__game.scene.isActive('SkySprint'));
   await page.keyboard.press('Space'); await page.waitForTimeout(100);
   expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').gates.length)).toBe(1);
-  await page.evaluate(() => { const s = (window as any).__game.scene.getScene('SkySprint'); s.coinScore = 500; s.scene.restart(); });
+  await page.evaluate(() => { const s = (window as any).__game.scene.getScene('SkySprint'); s.run.acornScore = 500; s.scene.restart(); });
   await page.waitForTimeout(100);
-  expect(await page.evaluate(() => { const s = (window as any).__game.scene.getScene('SkySprint'); return { coins: s.coinScore, hearts: s.hearts.length, menu: !!s.overMenu }; })).toEqual({ coins: 0, hearts: 3, menu: false });
+  expect(await page.evaluate(() => { const s = (window as any).__game.scene.getScene('SkySprint'); return { coins: s.run?.acornScore ?? 0, hearts: s.hearts.length, menu: !!s.overMenu }; })).toEqual({ coins: 0, hearts: 3, menu: false });
   expect(errors).toEqual([]);
 });
 

@@ -17,7 +17,7 @@ export interface MenuGamepadOptions extends GamepadActionOptions {
 }
 
 const DIRECTIONS: Action[] = ['up', 'down', 'left', 'right'];
-const EDGE_ACTIONS: Action[] = ['confirm', 'back', 'attack', 'pause', 'restart'];
+const EDGE_ACTIONS: Action[] = ['confirm', 'back', 'attack', 'pause', 'restart', 'tab'];
 
 /** Route controller actions to the active screen without synthesising key events. */
 export function bindGamepadActions(

@@ -2,19 +2,20 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { delay, option, prepareBrowserRun } from './browser-harness';
 import { FLIGHT, PHYSICS } from '../src/game/config';
-import { LEVELS } from '../src/game/data/levels/index';
+import { LEVELS, MAIN_LEVELS } from '../src/game/data/levels/index';
 import { CHARACTERS, type CharacterId } from '../src/game/data/characters';
 
 // An acceptance aid, separate from the fast regression suite. The controller
 // reads the actual game and sends keyboard input. It never moves actors,
 // changes health, grants powers, completes a stage, or bypasses collisions.
 const campaign = option('campaign', 'false') === 'true';
-const ids = option('levels', '1,2,3,4,5,6,7,8,9').split(',').map(Number);
+const campaignOrder = MAIN_LEVELS.map(stage => stage.id).join(',');
+const ids = option('levels', campaignOrder).split(',').map(Number);
 const seconds = Number(option('seconds', '120'));
 const character = option('character', 'pip') as CharacterId;
 const collectGems = option('gems', 'false') === 'true';
 if (!Object.hasOwn(CHARACTERS, character) || !Number.isFinite(seconds) || seconds < 5 || ids.some(id => !LEVELS.some(level => level.id === id))) throw new Error('Use valid --levels=1,2 --seconds=120 --character=pip options.');
-if (campaign && (ids.join(',') !== '1,2,3,4,5,6,7,8,9' || character === 'clover')) throw new Error('A fresh campaign starts at stage 1 with an available courier.');
+if (campaign && (ids.join(',') !== campaignOrder || character === 'clover')) throw new Error('A fresh campaign starts at the first delivery with an available courier.');
 const profile = option('profile', '');
 if (campaign && profile) throw new Error('Campaign acceptance starts with an empty profile.');
 const port = Number(option('port', '5175'));
@@ -150,6 +151,10 @@ try {
     const actualCharacter = await page.evaluate(() => (window as any).__game.scene.getScene('Game').player.characterId);
     if (actualCharacter !== character) throw new Error(`Requested ${character}, but ${actualCharacter} started. For a recruited courier, use --profile=path/to/profile.json earned by a completed route run.`);
     const exit = level.objects.find(o => o.t === 'exit')!;
+    const floorGates = level.objects.filter(o => o.t === 'gate' && level.terrain.some(t => !t.decor &&
+      t.x <= o.x && t.x + t.w >= o.x && t.y >= o.y + o.h && t.y - (o.y + o.h) <= 1.4));
+    const requiredLevers = new Set(level.objects.filter(o => o.t === 'switch' && floorGates.some(g => g.t === 'gate' && g.id === o.id))
+      .map(o => (o.x + 0.5) * level.tile));
     const exitX = (exit.x + 0.5) * level.tile;
     const ladders = level.objects.filter(o => o.t === 'ladder').sort((a, b) => b.y - a.y);
     const completedLadders = new Set<number>();
@@ -207,7 +212,8 @@ try {
       if (ahead && state.grounded && state.y < ahead.y - 26 && Math.abs(state.x - ahead.x) < 30) bypassedFlags.add(ahead.x);
       const flag = !vertical && state.mode !== 'flight' && ahead && !bypassedFlags.has(ahead.x) ? ahead : null;
       if (flag) targetX = flag.x;
-      const lever = !vertical && state.mode !== 'flight' ? state.nextSwitch : null;
+      const candidateLever = state.nextSwitch;
+      const lever = !vertical && state.mode !== 'flight' && candidateLever && requiredLevers.has(candidateLever.x) ? candidateLever : null;
       if (lever) targetX = lever.x;
       // Track the first unbanked gem through overshoots on horizontal routes.
       const gem = collectGems && !vertical && !lever && state.mode === 'normal' ? state.groundGem : null;
@@ -234,7 +240,8 @@ try {
       await key('a', !close && targetX < state.x);
       await key('d', !close && targetX > state.x);
       await key('w', state.mode === 'climb' || !!ladder && close && state.mode !== 'flight');
-      await key('s', !!aiming && !stepToGem && close && state.grounded && state.y < aimPoint.y - 12);
+      const dropToLever = !!lever && close && state.y < lever.y - 12;
+      await key('s', dropToLever || !!aiming && !stepToGem && close && state.grounded && state.y < aimPoint.y - 12);
       if (state.mode === 'flight' && state.zone) {
         let targetY = state.gate ? (state.gate.top + state.gate.bottom) / 2 + 12 : state.zone.top + (state.zone.bottom - state.zone.top) * 0.45;
         if (collectGems && state.nextGem && state.nextGem.x - state.x < 95) {
@@ -256,7 +263,8 @@ try {
         const clearFlag = !flag || !!lever || state.y > flag.y + 12;
         const needsJump = (clearFlag || !!fighting) && (!close || !!fighting || !!lever || state.blockedSide)
           && (!vertical || !state.grounded || edgeDistance < 30 || state.blockedSide || state.nearbyEnemy || !!fighting);
-        const pursue = aiming && !fighting ? state.y > aimPoint.y + (stepToGem ? 4 : 20) || !close && state.y > aimPoint.y - 16 && !state.grounded : needsJump;
+        const pursue = lever && state.y < lever.y + 5 ? false
+          : aiming && !fighting ? state.y > aimPoint.y + (stepToGem ? 4 : 20) || !close && state.y > aimPoint.y - 16 && !state.grounded : needsJump;
         if (pursue && !nearExit && wantsJump && state.time - jumpAt > 360) { jumpAt = state.time; jumpUntil = state.time + 270; }
         const crossingGap = vertical && !close && !state.grounded && Math.abs(targetX - state.x) > 100 && state.vy > -100
           && !level.terrain.some(t => !t.decor && state.x >= t.x * level.tile && state.x <= (t.x + t.w) * level.tile && t.y * level.tile >= state.y - 4 && t.y * level.tile < state.y + 76);
@@ -271,7 +279,7 @@ try {
     await delay(state.done ? 2200 : 100);
     let progression;
     if (campaign && state.done) {
-      await page.waitForFunction(key => (window as any).__game.scene.isActive(key), id === 9 ? 'Ending' : 'Results');
+      await page.waitForFunction(key => (window as any).__game.scene.isActive(key), level.finale ? 'Ending' : 'Results');
       progression = await page.evaluate(() => {
         const store = (window as any).__game.registry.get('saves'), save = store.get();
         return { unlocked: save.unlocked, clover: save.cloverUnlocked, shards: store.shards, vitality: save.upgrades.vitality,
@@ -287,7 +295,7 @@ try {
     page.off('pageerror', onError);
     if (!campaign) await page.close();
     else if (!state.done || errors.length) break;
-    else if (id < 9 && progression) {
+    else if (!level.finale && progression) {
       if (progression.vitality === 0 && progression.shards >= 3) {
         await clickChoice(page, 'Results', 'WORLD MAP');
         await clickChoice(page, 'WorldMap', 'U · UPGRADES');

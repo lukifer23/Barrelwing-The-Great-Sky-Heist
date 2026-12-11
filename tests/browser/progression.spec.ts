@@ -242,10 +242,13 @@ test('cover screen uses readable menus, campaign framing and a three-column stag
   const map = await page.evaluate(() => {
     const g = (window as any).__game, s = g.scene.getScene('WorldMap');
     const px = g.canvas.getBoundingClientRect().width / g.scale.width;
-    return { rows: s.nodes.map((n: any) => n.ring.y), textPx: parseFloat(s.infoMeta.style.fontSize) * px,
+    return { rows: [1, 2, 3].map(world => s.list.filter((stage: any) => stage.world === world).map((stage: any) =>
+      s.nodes.find((node: any) => node.id === stage.id).ring.y)), textPx: parseFloat(s.infoMeta.style.fontSize) * px,
       clipped: s.children.list.filter((o: any) => o.type === 'Text' && o.visible && o.text && (o.getBounds().left < -1 || o.getBounds().right > s.scale.width + 1)).map((o: any) => o.text) };
   });
-  expect(map.rows[0]).toBe(map.rows[2]); expect(map.rows[3]).toBeGreaterThan(map.rows[0]);
+  expect(map.rows.map((row: number[]) => new Set(row).size)).toEqual([1, 1, 1]);
+  expect(map.rows[1][0]).toBeGreaterThan(map.rows[0][0]);
+  expect(map.rows[2][0]).toBeGreaterThan(map.rows[1][0]);
   expect(map.textPx).toBeGreaterThanOrEqual(11); expect(map.clipped).toEqual([]);
   await page.keyboard.press('Enter'); await active(page, 'Game');
   await page.waitForFunction(() => (window as any).__game.scene.getScene('Game').hud.compact);

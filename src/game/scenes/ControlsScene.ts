@@ -74,9 +74,9 @@ export class ControlsScene extends Phaser.Scene {
     this.add.text(W / 2, 77 * size, 'STAMPS: ALL GEMS / PAR WITHOUT DEATHS / NO DAMAGE OR DEATHS. EACH EARNS 1 SHARD.', { fontFamily: FONT_SMALL, fontSize: `${6 * size}px`, color: '#9ff5ff', align: 'center', wordWrap: { width } }).setOrigin(0.5);
     const padRows: [string, string][] = [
       ['STICK / D-PAD', 'Move, climb and aim. Menu directions repeat while held.'],
-      [`${actionGlyph('confirm')}  /  SOUTH`, 'Confirm menus and jump or flap in play.'],
-      [`${actionGlyph('back')}  /  EAST`, 'Back in menus and dash in play.'],
-      [`${actionGlyph('attack')}  /  WEST`, 'Attack in Brawl; opens the Workshop from the map.'],
+      [`${actionGlyph('confirm')}  /  ${actionGlyph('back')}`, 'Confirm and go back in menus.'],
+      [`${actionGlyph('jump')}  /  ${actionGlyph('dash')}`, 'Jump or flap, and dash in play.'],
+      [actionGlyph('attack'), 'Attack in Brawl. Remap gameplay buttons in Settings.'],
       [`${actionGlyph('pause')}  /  START`, 'Pause or resume. Settings contain the mute control.'],
       ['HANDHELD LABELS', controlsLine()],
       ['CHANGE LABELS', 'Settings → Controls → Controller Labels (Auto / Standard / Handheld).'],

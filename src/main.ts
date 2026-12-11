@@ -71,12 +71,8 @@ installGamepadInput();
 installViewport(game);
 void installNativePlatform(game);
 
-// unlock audio on the first interaction (browser autoplay policy)
-const unlock = () => {
-  AudioManager.unlock();
-  window.removeEventListener('pointerdown', unlock);
-  window.removeEventListener('keydown', unlock);
-};
+// Some browsers require trusted interaction again after a blocked or suspended context.
+const unlock = () => AudioManager.unlock();
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 

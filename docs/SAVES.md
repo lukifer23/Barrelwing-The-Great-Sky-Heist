@@ -57,3 +57,11 @@ The game has no account, backend, cloud backup, telemetry, or shared leaderboard
 ## Independent modes
 
 Each profile stores its Brawl preset (player, CPU, arena, rules and difficulty), records and active match independently from its campaign courier and checkpoint. Legacy suspended matches supply the initial preset. Starting a new campaign retains Brawl records, its active match, both Sprint personal bests, settings, and the chosen courier. Clover joins the active profile at nine earned shards. The recruit carries over into a new campaign. Campaign stage records and upgrades reset. See [BRAWL.md](BRAWL.md) for match restoration details.
+
+## Campaign record eligibility
+
+Campaign snapshots carry cumulative playable time, deaths, checkpoint visits and returns, Continues, and the ruleset. Resuming a current checkpoint preserves elapsed time and objects already collected. A Continue retains elapsed time and checkpoint state. It resets the attempt score and disables the time bonus and ranked score and time.
+
+The map labels existing records as legacy when their original eligibility cannot be established. A full restart starts a new attempt. Destroying an authored wooden barrel awards 50 points once. Barrels from dispensers or the boss earn no points. Collecting 40 distinct acorns in a delivery grants one extra life. Checkpoint saves preserve the acorn count and collected IDs.
+
+Web and Android Family Challenge records carry the player slot, BW1 seed, class, ruleset, assistance category, score, distance, ticks and completion order. Ordinary Sprint bests stay in their original fields.

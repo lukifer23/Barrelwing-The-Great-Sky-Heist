@@ -3,6 +3,7 @@ import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { AudioManager } from '../systems/AudioManager';
 import { SaveManager } from '../systems/SaveManager';
 import { CHARACTERS, type CharacterId } from '../data/characters';
+import { MAIN_LEVELS } from '../data/levels';
 import { Menu } from '../ui/Menu';
 import { bindGamepadActions } from '../ui/MenuInput';
 
@@ -116,12 +117,13 @@ export class EndingScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(12);
 
     const d = SaveManager.get();
-    const total = Object.entries(d.levels).filter(([id]) => Number(id) <= 9).map(([, record]) => record).reduce((n, l) => n + (l.completed ? l.bestScore : 0), 0);
-    const gems = Object.entries(d.levels).filter(([id]) => Number(id) <= 9).map(([, record]) => record).reduce((n, l) => n + l.gems.filter(Boolean).length, 0);
-    const all = Object.entries(d.levels).filter(([id]) => Number(id) <= 9).map(([, record]) => record).filter(l => l.completed).length;
+    const records = MAIN_LEVELS.map(stage => d.levels[stage.id]);
+    const total = records.reduce((n, l) => n + (l.completed ? Math.max(l.bestScore, l.legacyScore) : 0), 0);
+    const gems = records.reduce((n, l) => n + l.gems.filter(Boolean).length, 0);
+    const all = records.filter(l => l.completed).length;
     this.add.text(GAME_WIDTH / 2, 112, [
-      `STAGES CLEARED   ${all} / 9`,
-      `SKY GEMS         ${gems} / 27`,
+      `STAGES CLEARED   ${all} / ${MAIN_LEVELS.length}`,
+      `SKY GEMS         ${gems} / ${MAIN_LEVELS.length * 3}`,
       `TOTAL SCORE      ${total.toLocaleString('en-US')}`,
       `SPRINT  CLASSIC ${d.bonusBest.toLocaleString('en-US')} / GALE ${d.galeBest.toLocaleString('en-US')}`,
     ].join('\n'), {

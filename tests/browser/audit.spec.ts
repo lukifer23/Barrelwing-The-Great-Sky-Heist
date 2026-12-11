@@ -43,13 +43,97 @@ test('damage, checkpoint restarts, and Continue retain stamp eligibility history
     s.lives = 1; s.killPlayer(true); s.deathAt = s.player.now - 1;
   });
   await page.waitForFunction(() => (window as any).__game.scene.isActive('GameOver'));
+  const elapsedBeforeContinue = await page.evaluate(() => (window as any).__game.scene.getScene('Game').elapsedMs);
   await page.keyboard.press('Enter'); await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  const resumed = await page.evaluate(() => {
+    const s = (window as any).__game.scene.getScene('Game');
+    return { elapsed: s.elapsedMs, continues: s.attempt.continues, score: s.score };
+  });
+  expect(resumed.elapsed).toBeGreaterThanOrEqual(elapsedBeforeContinue);
+  expect(resumed.continues).toBe(1);
+  expect(resumed.score).toBe(0);
   await page.evaluate(() => {
     const s = (window as any).__game.scene.getScene('Game');
     for (const gem of [...s.gems.getChildren()]) s.collectGem(gem);
     s.elapsedMs = 1000; s.completeLevel();
   });
-  expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().levels[1].mastery)).toEqual({ collector: true, express: false, untouched: false });
+  const record = await page.evaluate(() => (window as any).__game.registry.get('saves').get().levels[1]);
+  expect(record.mastery).toEqual({ collector: true, express: false, untouched: false });
+  expect(record.bestTimeMs).toBe(0);
+  expect(record.bestScore).toBe(0);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Results'));
+  expect(await page.evaluate(() => (window as any).__game.scene.getScene('Results').result.bonus)).toBe(1600);
+  expect(errors).toEqual([]);
+});
+
+test('map entry offers checkpoint resume and keeps a saved delivery when dismissed', async ({ page }) => {
+  const errors = await boot(page);
+  await start(page);
+  const before = await page.evaluate(() => {
+    const game = (window as any).__game, stage = game.scene.getScene('Game');
+    stage.checkpointContact(stage.checkpoints.getChildren()[0]);
+    stage.persistRun();
+    game.scene.stop('Game'); game.scene.start('WorldMap');
+    return game.registry.get('saves').get().run.checkpoint;
+  });
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('WorldMap'));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('WorldMap').entryMenu);
+  expect(await page.evaluate(() => (window as any).__game.scene.getScene('WorldMap').entryMenu.items.map((item: any) => item.label)))
+    .toEqual(['RESUME SAVED DELIVERY', 'RESTART FROM BEGINNING', 'BACK']);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().run.checkpoint)).toEqual(before);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  expect(await page.evaluate(() => (window as any).__game.scene.getScene('Game').checkpoint)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('authored Shield, Extra Flap, Speed Boost, Heart and Magnet grant their distinct effects', async ({ page }) => {
+  const errors = await boot(page);
+  await start(page, 1);
+  const defense = await page.evaluate(() => {
+    const s = (window as any).__game.scene.getScene('Game'), p = s.player;
+    const shield = s.powerups.find((item: any) => item.getData('kind') === 'shield');
+    p.body.reset(shield.x, shield.y + 12);
+    s.updatePickups(16);
+    const shielded = p.shield;
+    p.invulnUntil = 0;
+    s.hurtPlayer(p.x - 10);
+    const triple = s.powerups.find((item: any) => item.getData('kind') === 'triple');
+    p.body.reset(triple.x, triple.y + 12);
+    s.updatePickups(16);
+    return { shielded, used: !p.shield, hearts: p.hearts, flaps: p.flapCharges, maxFlaps: p.maxFlapCharges };
+  });
+  expect(defense).toEqual({ shielded: true, used: true, hearts: 3, flaps: 3, maxFlaps: 3 });
+  await start(page, 3);
+  expect(await page.evaluate(() => {
+    const s = (window as any).__game.scene.getScene('Game');
+    const swift = s.powerups.find((item: any) => item.getData('kind') === 'swift');
+    s.player.body.reset(swift.x, swift.y + 12);
+    s.updatePickups(16);
+    return s.player.speedMultiplier;
+  })).toBeCloseTo(1.35);
+  await start(page, 4);
+  const support = await page.evaluate(() => {
+    const s = (window as any).__game.scene.getScene('Game'), p = s.player;
+    p.hearts = 2;
+    const heart = s.powerups.find((item: any) => item.getData('kind') === 'heart');
+    p.body.reset(heart.x, heart.y + 12);
+    s.updatePickups(16);
+    const magnet = s.powerups.find((item: any) => item.getData('kind') === 'magnet');
+    p.body.reset(magnet.x, magnet.y + 12);
+    const acorn = s.coins.getChildren()[0];
+    acorn.setPosition(p.x + 70, p.y - 12);
+    const before = acorn.x - p.x;
+    s.updatePickups(16);
+    return { hearts: p.hearts, active: p.magnetActive, before, after: acorn.x - p.x };
+  });
+  expect(support.hearts).toBe(3);
+  expect(support.active).toBe(true);
+  expect(support.after).toBeLessThan(support.before);
+  expect(support.after).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -111,6 +195,58 @@ test('aimed projectiles travel toward vertical and diagonal targets at a constan
   expect(shots[0].x).toBeCloseTo(0); expect(shots[0].y).toBeCloseTo(120);
   expect(shots[1].x).toBeCloseTo(shots[1].y); expect(shots[2].x).toBeCloseTo(-120);
   for (const shot of shots) expect(shot.speed).toBeCloseTo(120);
+  expect(errors).toEqual([]);
+});
+
+test('flagship and rematch warnings match the breath and sweep lanes in both directions', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => {
+    const game = (window as any).__game;
+    game.registry.get('saves').patchSettings({ muted: true, reducedMotion: true });
+    game.registry.get('audioRefresh')();
+  });
+  for (const stageId of [9, 12]) {
+    await start(page, stageId);
+    const readings = await page.evaluate(() => {
+      const s = (window as any).__game.scene.getScene('Game'), boss = s.boss, p = s.player;
+      const placeBoss = () => {
+        boss.setPosition((boss.arena.left + boss.arena.right) / 2, boss.arena.floorY - 66);
+        boss.body.updateFromGameObject();
+      };
+      return [-1, 1].map(direction => {
+        placeBoss();
+        p.body.reset(boss.x + 95 * direction, boss.y);
+        boss.attackQueue = ['breath'];
+        boss.nextAttack(p.now, p);
+        const band = boss.attackBand;
+        const breathWarning = band.visible && Math.sign(band.x - boss.x) === direction;
+        p.body.reset(band.x, band.y + 10);
+        const before = boss.breathHits(p.body);
+        boss.launchAttack(p.now);
+        const inside = boss.breathHits(p.body);
+        p.body.reset(boss.x - 95 * direction, band.y + 10);
+        const outside = boss.breathHits(p.body);
+        boss.resetEncounter();
+        const clear = !band.visible;
+
+        placeBoss();
+        p.body.reset(boss.x + 90 * direction, boss.y);
+        boss.attackQueue = ['sweep'];
+        boss.nextAttack(p.now, p);
+        const lane = band.y;
+        const sweepWarning = band.visible && Math.sign(band.x - boss.x) === direction;
+        p.body.reset(p.x, p.y - 55);
+        boss.launchAttack(p.now);
+        const committed = Math.abs(boss.body.center.y - lane) < 3 && Math.sign(boss.body.velocity.x) === direction;
+        boss.resetEncounter();
+        return { breathWarning, before, inside, outside, clear, sweepWarning, committed };
+      });
+    });
+    for (const reading of readings) {
+      expect(reading).toEqual({ breathWarning: true, before: false, inside: true, outside: false,
+        clear: true, sweepWarning: true, committed: true });
+    }
+  }
   expect(errors).toEqual([]);
 });
 

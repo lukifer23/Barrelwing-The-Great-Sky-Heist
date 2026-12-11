@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import sharp from 'sharp';
-import { LEVELS } from '../src/game/data/levels/index';
+import { getLevel, LEVELS, MAIN_LEVELS, nextStage, TRIALS } from '../src/game/data/levels/index';
 import { IMAGES, SHEETS, BOSS_SHEETS, MUSIC, SFX, ANIMS } from '../src/game/data/assets';
 import { FIGHT_STYLES } from '../src/game/data/brawl';
 import { COURIERS } from '../src/game/data/characters';
@@ -32,7 +32,7 @@ function hasFlightApproach(level: LevelDef, pickup: LevelObject, zone: Extract<L
 }
 
 for (const level of LEVELS) test(`${level.id}: ${level.name} has complete, valid content`, () => {
-  assert.equal(LEVELS[level.id - 1], level, 'save record IDs must remain consecutive');
+  assert.equal(getLevel(level.id), level, 'stable IDs resolve unique stage records');
   assert.equal(level.objects.filter(o => o.t === 'gem').length, 3);
   assert.equal(level.objects.filter(o => o.t === 'exit' || o.t === 'goalZone').length, 1);
   assert.equal(level.objects.filter(o => o.t === 'boss').length, level.hasBoss ? 1 : 0);
@@ -67,6 +67,19 @@ for (const level of LEVELS) test(`${level.id}: ${level.name} has complete, valid
   }
 });
 
+test('stage order, prerequisites and finale resolve through the catalog', () => {
+  assert.equal(new Set(LEVELS.map(stage => stage.id)).size, LEVELS.length);
+  assert.ok(Array.from({ length: 18 }, (_, index) => getLevel(index + 1)).every(Boolean));
+  assert.equal(MAIN_LEVELS.filter(stage => stage.finale).length, 1);
+  assert.equal(MAIN_LEVELS.at(-1)?.finale, true);
+  for (const list of [MAIN_LEVELS, TRIALS]) {
+    for (const [index, stage] of list.entries()) {
+      assert.equal(stage.order, index + 1);
+      assert.equal(nextStage(stage), list[index + 1]);
+      assert.ok(stage.prerequisites.every(id => list.some(required => required.id === id && required.order < stage.order)));
+    }
+  }
+});
 test('delivery stamps enforce complete gems, par boundaries, and the entire run history', () => {
   const clean = { gems: [true, true, true], timeMs: 110000, deaths: 0, damageTaken: 0 };
   assert.deepEqual(evaluateMastery(clean, 110), { collector: true, express: true, untouched: true });
@@ -78,7 +91,7 @@ test('delivery stamps enforce complete gems, par boundaries, and the entire run 
 
 test('flight approach checks reject released gem placements that required a gate hit', () => {
   for (const [id, x, y] of [[3, 53, 8], [3, 72, 7], [3, 131, 6], [6, 133, 8], [7, 103, 6], [7, 136, 6], [9, 58, 10], [10, 96, 5], [10, 150, 4]]) {
-    const level = LEVELS[id - 1];
+    const level = getLevel(id)!;
     const zone = level.objects.find(o => o.t === 'flight' && x + 0.5 > o.x && x + 0.5 < o.x + o.w) as Extract<LevelObject, { t: 'flight' }>;
     assert.equal(hasFlightApproach(level, { t: 'gem', x, y }, zone), false, `${id}: ${x},${y}`);
   }
@@ -94,7 +107,7 @@ test('runtime texture keys are unique and no image redundantly loads a sprite sh
 test('relocated pickups retain their released save IDs', async () => {
   const { objectIds } = await import('../src/game/data/objectIds');
   for (const [levelId, id] of [[2, 3948057148], [4, 3042373520], [9, 3626503116], [10, 79742306], [10, 1131319420], [6, 2585903463], [9, 3506672990], ...[533317531, 1312657372, 3923452012, 29579533, 4165041695, 1962812971, 2737106020, 1076062324].map(id => [7, id]), ...[2538732052, 3602375236, 4081961275].map(id => [3, id])]) {
-    assert.equal(objectIds(LEVELS[levelId - 1]).filter(value => value === id).length, 1);
+    assert.equal(objectIds(getLevel(levelId)!).filter(value => value === id).length, 1);
   }
 });
 

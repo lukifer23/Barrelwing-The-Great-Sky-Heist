@@ -1,11 +1,16 @@
 import Phaser from 'phaser';
 import { FONT_SMALL } from '../config';
 import { AudioManager } from '../systems/AudioManager';
-import { SaveManager, type Settings } from '../systems/SaveManager';
+import { defaultPadBindings, PAD_BUTTONS, SaveManager, type PadBindings, type Settings } from '../systems/SaveManager';
+import { padGlyph } from '../data/inputLabels';
 import { addPanel } from '../ui/Menu';
 import { bindGamepadActions } from '../ui/MenuInput';
 
-type Row = { label: string; key: keyof Settings | 'fullscreen'; min?: number; max?: number; step?: number };
+type Row = { label: string; key: Exclude<keyof Settings, 'padBindings'> | 'fullscreen' | 'resetPad' | keyof PadBindings; min?: number; max?: number; step?: number };
+const PAD_ACTIONS = ['jump', 'dash', 'attack'] as const;
+function isPadAction(key: Row['key']): key is keyof PadBindings {
+  return PAD_ACTIONS.some(action => action === key);
+}
 const PAGES: { label: string; rows: Row[] }[] = [
   { label: 'AUDIO', rows: [
     { label: 'MUSIC VOLUME', key: 'music', min: 0, max: 1, step: 0.1 },
@@ -25,6 +30,12 @@ const PAGES: { label: string; rows: Row[] }[] = [
     { label: 'REDUCED MOTION', key: 'reducedMotion' },
     { label: 'FPS DISPLAY', key: 'showFps' },
     { label: 'FULLSCREEN', key: 'fullscreen' },
+  ] },
+  { label: 'GAMEPAD', rows: [
+    { label: 'JUMP / FLAP', key: 'jump' },
+    { label: 'DASH', key: 'dash' },
+    { label: 'BRAWL HIT', key: 'attack' },
+    { label: 'RESTORE PAD DEFAULTS', key: 'resetPad' },
   ] },
 ];
 
@@ -46,7 +57,7 @@ export class SettingsScene extends Phaser.Scene {
     addPanel(this, 240, 135, 448, 254, 0x141a2e, 0.99, 0xc8b48a);
     this.add.text(240, 28, 'SETTINGS', { fontFamily: '"Press Start 2P"', fontSize: '14px', color: '#f4e6c8' }).setOrigin(0.5);
     PAGES.forEach((p, i) => {
-      const t = this.add.text(96 + i * 144, 55, p.label, { fontFamily: FONT_SMALL, fontSize: '9px', color: '#f0c060', padding: { x: 12, y: 8 } })
+      const t = this.add.text(70 + i * (340 / (PAGES.length - 1)), 55, p.label, { fontFamily: FONT_SMALL, fontSize: '9px', color: '#f0c060', padding: { x: 8, y: 8 } })
         .setOrigin(0.5).setInteractive({ useHandCursor: true });
       t.on('pointerdown', () => { this.page = i; this.index = 0; this.buildRows(); }); this.tabs.push(t);
     });
@@ -101,7 +112,18 @@ export class SettingsScene extends Phaser.Scene {
 
   private adjust(dir: number): void {
     const row = PAGES[this.page].rows[this.index];
-    if (row.key === 'controllerPreset') {
+    if (isPadAction(row.key)) {
+      const action = row.key;
+      const bindings = { ...SaveManager.get().settings.padBindings };
+      const current = bindings[action];
+      const next = PAD_BUTTONS[(PAD_BUTTONS.indexOf(current) + dir + PAD_BUTTONS.length) % PAD_BUTTONS.length];
+      const swapped = PAD_ACTIONS.find(key => bindings[key] === next);
+      if (swapped) bindings[swapped] = current;
+      bindings[action] = next;
+      SaveManager.patchSettings({ padBindings: bindings });
+    } else if (row.key === 'resetPad') {
+      SaveManager.patchSettings({ padBindings: defaultPadBindings() });
+    } else if (row.key === 'controllerPreset') {
       const order = ['auto', 'standard', 'handheld'] as const;
       const current = SaveManager.get().settings.controllerPreset;
       const next = order[(order.indexOf(current) + dir + order.length) % order.length];
@@ -121,6 +143,8 @@ export class SettingsScene extends Phaser.Scene {
     this.labels.forEach((label, i) => label.setColor(i === this.index ? '#f0c060' : '#f4e6c8'));
     PAGES[this.page].rows.forEach((r, i) => {
       const v = r.key === 'fullscreen' ? this.scale.isFullscreen
+        : r.key === 'resetPad' ? 'APPLY'
+        : isPadAction(r.key) ? padGlyph(SaveManager.get().settings.padBindings[r.key])
         : r.key === 'controllerPreset' ? SaveManager.get().settings.controllerPreset.toUpperCase()
         : SaveManager.get().settings[r.key];
       this.values[i].setText(typeof v === 'boolean' ? (v ? 'ON' : 'OFF') : typeof v === 'number' ? `${Math.round(v * 100)}%` : v);

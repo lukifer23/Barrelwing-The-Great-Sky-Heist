@@ -1,10 +1,11 @@
 import { installPlayClock, playTime } from '../systems/PlayClock';
 import Phaser from 'phaser';
 import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH, FLIGHT } from '../config';
-import { getLevel } from '../data/levels';
-import { THEMES, type LevelDef, type LevelObject, type TerrainRect, type TileStyle, type PowerKind } from '../data/levels/types';
+import { getLevel, MAIN_LEVELS, type Stage } from '../data/levels';
+import { THEMES, type LevelObject, type TerrainRect, type TileStyle, type PowerKind } from '../data/levels/types';
 import { objectIds } from '../data/objectIds';
 import { POWER_META } from '../data/powerups';
+import { CHARACTERS } from '../data/characters';
 import { evaluateMastery, STAMPS } from '../data/mastery';
 import { Player } from '../player/Player';
 import { Enemy } from '../entities/Enemy';
@@ -13,7 +14,7 @@ import { MovingPlatform } from '../entities/MovingPlatform';
 import { Boss } from '../entities/Boss';
 import { InputManager } from '../systems/InputManager';
 import { AudioManager } from '../systems/AudioManager';
-import { SaveManager, type RunSnapshot } from '../systems/SaveManager';
+import { CAMPAIGN_RULESET, newAttempt, SaveManager, type RunSnapshot } from '../systems/SaveManager';
 import { ViewCuller } from '../systems/ViewCuller';
 import { Effects } from '../systems/Effects';
 import { Hud } from '../ui/Hud';
@@ -21,6 +22,7 @@ import { Hud } from '../ui/Hud';
 interface GameData {
   levelId: number;
   resume?: boolean;
+  opening?: boolean;
 }
 
 interface FlightGateRuntime {
@@ -69,7 +71,7 @@ interface WeatherHazard {
 }
 
 export class GameScene extends Phaser.Scene {
-  level!: LevelDef;
+  level!: Stage;
   private player!: Player;
   private inputMgr!: InputManager;
   private hud!: Hud;
@@ -90,13 +92,14 @@ export class GameScene extends Phaser.Scene {
   private spawners: BarrelSpawner[] = [];
   private movers: MovingPlatform[] = [];
   private introCard?: Phaser.GameObjects.Container;
+  private opening = false;
   private ladderRects: Phaser.Geom.Rectangle[] = [];
   private conveyors: { sprite: Phaser.GameObjects.TileSprite; dir: number; speed: number; x: number; y: number; w: number }[] = [];
   private gates: GateRuntime[] = [];
   private switches: { sprite: Phaser.GameObjects.Image; id: string; used: boolean }[] = [];
   private weatherHazards: WeatherHazard[] = [];
   private updrafts: { rect: Phaser.Geom.Rectangle; power: number }[] = [];
-  private fallingPlats: { sprite: Phaser.GameObjects.TileSprite; body: Phaser.Physics.Arcade.StaticBody; used: boolean }[] = [];
+  private fallingPlats: { sprite: Phaser.GameObjects.TileSprite; body: Phaser.Physics.Arcade.StaticBody; crack: Phaser.GameObjects.Graphics; breakAt: number; used: boolean }[] = [];
   private flightZones: FlightRuntime[] = [];
   private tutorials: { x: number; y: number; text: string; shown: boolean; teachControl: boolean }[] = [];
   private pendingHints: typeof this.tutorials = [];
@@ -111,6 +114,7 @@ export class GameScene extends Phaser.Scene {
   private score = 0;
   private gemsCollected: [boolean, boolean, boolean] = [false, false, false];
   private elapsedMs = 0;
+  private attempt = newAttempt();
   private deaths = 0;
   private damageTaken = 0;
   private checkpoint = { x: 0, y: 0 };
@@ -139,9 +143,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data: GameData): void {
-    const level = getLevel(data.levelId ?? 1);
+    const level = getLevel(data.levelId ?? MAIN_LEVELS[0].id);
     if (!level) throw new Error('Unknown level ' + data.levelId);
     this.level = level;
+    this.opening = data.opening === true;
+    this.introCard = undefined;
     this.resumeRun = data.resume && SaveManager.get().run?.levelId === level.id ? SaveManager.get().run : null;
     this.collected = new Set(this.resumeRun?.collected ?? []);
     this.defeated = new Set(this.resumeRun?.defeated ?? []);
@@ -175,6 +181,7 @@ export class GameScene extends Phaser.Scene {
     this.gemsCollected = [false, false, false];
     this.score = 0;
     this.elapsedMs = 0;
+    this.attempt = newAttempt();
     this.deaths = 0;
     this.damageTaken = 0;
     this.lives = SaveManager.stats.startingLives;
@@ -204,7 +211,8 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
     this.restoreRun();
     this.cameras.main.fadeIn(280, 0, 0, 0);
-    this.buildIntro();
+    if (this.opening) this.buildOpening();
+    else this.buildIntro();
     this.resizeViewport();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeViewport, this);
 
@@ -406,7 +414,7 @@ export class GameScene extends Phaser.Scene {
     for (const [objectIndex, o] of this.level.objects.entries()) {
       const objectId = stableIds[objectIndex];
       const index = o.t === 'gem' ? gemIndex++ : -1;
-      if (this.collected.has(objectId) || (o.t === 'enemy' && this.defeated.has(objectId))) continue;
+      if (this.collected.has(objectId) || this.defeated.has(objectId)) continue;
       switch (o.t) {
         case 'coin': this.addCoin(cx(o.x), o.y * ts + ts / 2, objectId); break;
         case 'gem': this.addGem(cx(o.x), o.y * ts + ts / 2, index, objectId); break;
@@ -425,6 +433,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'barrel': {
           const b = new Barrel(this, cx(o.x), o.y * ts, o.dir, o.variant ?? 'standard');
+          b.setData('objectId', objectId);
           this.barrels.add(b);
           break;
         }
@@ -670,7 +679,12 @@ export class GameScene extends Phaser.Scene {
     body.checkCollision.right = false;
     this.oneWays.add(sp);
     sp.setData('homeX', x).setData('homeY', y);
-    this.fallingPlats.push({ sprite: sp, body, used: false });
+    const crack = this.add.graphics({ x, y }).setDepth(9).setVisible(false);
+    crack.lineStyle(2, 0x3a281b, 1);
+    for (const offset of [-w / 4, w / 5]) {
+      crack.beginPath().moveTo(offset, -6).lineTo(offset - 2, -1).lineTo(offset + 3, 1).lineTo(offset + 1, 5).strokePath();
+    }
+    this.fallingPlats.push({ sprite: sp, body, crack, breakAt: 0, used: false });
   }
 
   private addExit(x: number, y: number): void {
@@ -740,7 +754,8 @@ export class GameScene extends Phaser.Scene {
     const card = this.add.container(this.scale.width / 2, Math.min(this.scale.height / 2, 150)).setScrollFactor(0).setDepth(210);
     this.introCard = card;
     const bg = this.add.rectangle(0, 0, 328, 76, 0x101528, 0.94).setStrokeStyle(2, th.accent, 1);
-    const w = this.add.text(0, -23, `WORLD ${this.level.world}`, {
+    const delivery = this.level.delivery;
+    const w = this.add.text(0, -23, delivery ? `${delivery.parcel.toUpperCase()}  /  ${CHARACTERS[this.player.characterId].name}` : `WORLD ${this.level.world}`, {
       fontFamily: FONT_SMALL, fontSize: '8px', color: '#f0c060',
     }).setOrigin(0.5);
     const t = this.add.text(0, 2, this.level.name.toUpperCase(), {
@@ -763,6 +778,38 @@ export class GameScene extends Phaser.Scene {
     AudioManager.sfx('select', { volume: 0.5, rate: 0.8 });
   }
 
+  private buildOpening(): void {
+    const courier = CHARACTERS[this.player.characterId];
+    const card = this.add.container(this.scale.width / 2, 116).setDepth(210).setScrollFactor(0);
+    this.introCard = card;
+    const background = this.add.rectangle(0, 0, 310, 158, 0x171e35, 0.97)
+      .setStrokeStyle(2, 0xc8b48a).setInteractive({ useHandCursor: true });
+    background.on('pointerdown', () => this.skipOpening());
+    const clouds = this.add.tileSprite(0, -16, 306, 88, 'bg_storm_sky').setAlpha(0.35);
+    const pip = this.add.sprite(-102, 2, courier.sheet, 0).setScale(1.05);
+    const baron = this.add.sprite(64, -8, 'boss_idle_sheet', 0).setScale(0.74).setFlipX(true);
+    const seed = this.add.image(11, -10, 'gem_blue').setScale(1.4).setTint(0xffeb94);
+    const headline = this.add.text(0, -62, 'THE SKY SEED HEIST', { fontFamily: FONT_SMALL, color: '#ffe08a', fontSize: '12px' }).setOrigin(0.5);
+    const dispatch = this.add.text(0, 41, `THE BARON HAS THE SEED.\n${courier.name}, AFTER THAT AIRSHIP!`, {
+      fontFamily: FONT_SMALL, color: '#f4e6c8', fontSize: '8px', align: 'center', lineSpacing: 5,
+    }).setOrigin(0.5);
+    const skip = this.add.text(0, 65, 'MOVE OR TAP TO SKIP', { fontFamily: FONT_SMALL, color: '#a8bfdd', fontSize: '6px' }).setOrigin(0.5);
+    card.add([background, clouds, pip, baron, seed, headline, dispatch, skip]);
+    if (!SaveManager.get().settings.reducedMotion) {
+      this.tweens.add({ targets: seed, x: 78, y: -26, duration: 600, ease: 'Quad.easeIn' });
+    }
+    this.time.delayedCall(2800, () => this.skipOpening());
+  }
+
+  private skipOpening(): void {
+    if (!this.opening) return;
+    this.opening = false;
+    if (this.introCard) {
+      for (const child of this.introCard.list) this.tweens.killTweensOf(child);
+      this.introCard.destroy();
+    }
+  }
+
   private wireEvents(): void {
     this.events.on('sfx', (key: Parameters<typeof AudioManager.sfx>[0], opts: Parameters<typeof AudioManager.sfx>[1]) => AudioManager.sfx(key, opts), this);
     this.events.on('fx-dust', (x: number, y: number, n: number) => this.fx.dust(x, y, n), this);
@@ -777,7 +824,11 @@ export class GameScene extends Phaser.Scene {
       this.hud.toast('SHIELD BROKEN', '#8fd0ff', 1000);
     }, this);
     this.events.on('enemy-defeated', (score: number, x: number, y: number, id: number) => { this.defeated.add(id); this.addScore(score); this.fx.pickup(x, y, 0xffe6a8); }, this);
-    this.events.on('barrel-smash', () => { this.addScore(50); }, this);
+    this.events.on('barrel-smash', (id: number | undefined) => {
+      if (id === undefined || this.defeated.has(id)) return;
+      this.defeated.add(id);
+      this.addScore(50);
+    }, this);
     this.events.on('enemy-projectile', (x: number, y: number, tx: number, ty: number) => this.spawnBolt(x, y, tx, ty), this);
     this.events.on('boss-barrel', (x: number, y: number) => {
       const b = new Barrel(this, x, y, Math.random() < 0.5 ? -1 : 1, 'standard');
@@ -823,15 +874,16 @@ export class GameScene extends Phaser.Scene {
     const time = playTime(this);
     if (this.gameOver || this.levelDone) return;
     const dt = Math.min(delta, 48);
-    if (!this.paused) this.elapsedMs += dt;
-
     this.inputMgr.update(dt);
+    if (this.opening && (this.inputMgr.horizontal || this.inputMgr.jumpBufferMs || this.inputMgr.dashBufferMs ||
+      this.inputMgr.pressedPause || this.inputMgr.consumeAction('confirm'))) this.skipOpening();
 
     if (this.inputMgr.pressedPause) { this.inputMgr.clearFrameFlags(); this.openPause(); return; }
     if (this.inputMgr.pressedRestart) {
       this.inputMgr.clearFrameFlags();
-      if (this.canInteract) this.restartFromCheckpoint();
+      if (this.canInteract) { this.openPause(); return; }
     }
+    if (!this.paused && !this.opening && !this.player.dead && !this.respawning) this.elapsedMs += dt;
 
     if (time >= this.autosaveAt) { this.autosaveAt = time + 2500; this.persistRun(); }
     if (this.respawning) {
@@ -894,12 +946,18 @@ export class GameScene extends Phaser.Scene {
     // falling platforms check
     for (const f of this.fallingPlats) {
       if (f.used) continue;
-      if (this.player.grounded && Math.abs(this.player.y - f.sprite.y) < 14 &&
+      if (!f.breakAt && this.player.grounded && Math.abs(this.player.y - f.sprite.y) < 14 &&
           this.player.x > f.sprite.x - f.sprite.width / 2 && this.player.x < f.sprite.x + f.sprite.width / 2) {
+        f.breakAt = time + 410;
+        f.crack.setVisible(true);
+        AudioManager.sfx('bump', { volume: 0.42, rate: 0.75 });
+      }
+      if (f.breakAt && time >= f.breakAt) {
         f.used = true;
+        f.crack.setVisible(false);
+        f.body.enable = false;
         this.tweens.add({
-          targets: f.sprite, y: f.sprite.y + 90, alpha: 0.2, angle: 8, duration: 900,
-          onStart: () => { f.body.enable = false; },
+          targets: f.sprite, y: f.sprite.y + 90, alpha: 0.2, angle: SaveManager.get().settings.reducedMotion ? 0 : 8, duration: 900,
           onComplete: () => f.sprite.setVisible(false),
         });
         this.fx.dust(f.sprite.x, f.sprite.y, 4, 0x8a6a44);
@@ -1141,7 +1199,7 @@ export class GameScene extends Phaser.Scene {
     this.floatText(c.x, c.y - 10, `+${points}`, this.coinCombo >= 4 ? '#f0c060' : '#f4e6c8');
     this.fx.pickup(c.x, c.y, 0xffd76a);
     AudioManager.sfx('coin', { volume: 0.4, rate: 1 + Math.random() * 0.1 });
-    if (this.coinsCollected % 100 === 0) this.grantExtraLife();
+    if (this.coinsCollected === 40) this.grantExtraLife();
   }
 
   private floatText(x: number, y: number, text: string, color: string): void {
@@ -1158,7 +1216,9 @@ export class GameScene extends Phaser.Scene {
       g.destroy();
       this.player.flapCharges = this.player.maxFlapCharges;
       this.fx.sparkle(g.x, g.y, 0x9ff5ff);
-      this.hud.toast('WINDTAIL RECHARGED', '#9ff5ff', 800);
+      const channel = this.player.mode === 'flight';
+      if (channel) this.player.invulnUntil = Math.max(this.player.invulnUntil, playTime(this) + 900);
+      this.hud.toast(channel ? 'WIND CRYSTAL — BRIEF GATE COVER' : 'WINDTAIL RECHARGED', '#9ff5ff', 1000);
       AudioManager.sfx('gem', { volume: 0.35, rate: 1.4 });
       return;
     }
@@ -1247,6 +1307,7 @@ export class GameScene extends Phaser.Scene {
     const x = c.getData('x') as number;
     const y = c.getData('y') as number;
     this.checkpoint = { x, y };
+    this.attempt.checkpointActivations++;
     const flag = c.getData('flag') as Phaser.GameObjects.Image;
     const glow = c.getData('glow') as Phaser.GameObjects.Image;
     flag.setTexture('flag_b');
@@ -1297,6 +1358,7 @@ export class GameScene extends Phaser.Scene {
     if (this.levelDone || this.gameOver || this.respawning || this.player.dead || this.deathAt > 0) return;
     this.player.kill();
     this.deaths++;
+    this.attempt.checkpointReturns++;
     this.player.hearts = 0;
     AudioManager.sfx('defeat', { volume: 0.55, rate: 0.7 });
     this.fx.shake(0.008, 300);
@@ -1337,6 +1399,7 @@ export class GameScene extends Phaser.Scene {
       this.tweens.killTweensOf(f.sprite);
       f.sprite.setPosition(f.sprite.getData('homeX'), f.sprite.getData('homeY')).setAlpha(1).setVisible(true);
       f.sprite.setAngle(0); f.body.reset(f.sprite.x, f.sprite.y); f.body.enable = true; f.used = false;
+      f.breakAt = 0; f.crack.setVisible(false);
     }
     if (this.boss?.bossActive) this.boss.resetEncounter();
     for (const e of this.enemies.children as Set<Enemy>) {
@@ -1348,6 +1411,7 @@ export class GameScene extends Phaser.Scene {
     if (this.levelDone || this.gameOver || this.player.dead || this.respawning) return;
     this.lives--;
     this.deaths++;
+    this.attempt.checkpointReturns++;
     this.persistRun();
     if (this.lives <= 0) { this.showGameOver(); return; }
     this.cameras.main.fadeOut(180, 0, 0, 0);
@@ -1379,7 +1443,7 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.player.respawnAt(this.checkpoint.x, this.checkpoint.y);
     this.cameras.main.centerOn(this.player.x, this.player.y);
-    this.elapsedMs = 0;
+    this.attempt.continues++;
     this.deathAt = 0;
     this.persistRun();
     AudioManager.playMusic(this.musicKey, { fade: 300 });
@@ -1446,11 +1510,14 @@ export class GameScene extends Phaser.Scene {
     const previousMastery = SaveManager.get().levels[this.level.id].mastery;
     const shardsBefore = SaveManager.shards;
     const hadClover = SaveManager.get().cloverUnlocked;
-    const mastery = evaluateMastery({ gems: this.gemsCollected, timeMs: this.elapsedMs, deaths: this.deaths, damageTaken: this.damageTaken }, this.level.parTime);
+    const rankedScore = this.attempt.ruleset === CAMPAIGN_RULESET && this.attempt.assistance === 'standard' && this.attempt.continues === 0;
+    const rankedTime = rankedScore && this.deaths === 0;
+    const mastery = evaluateMastery({ gems: this.gemsCollected, timeMs: rankedTime ? this.elapsedMs : 0, deaths: this.deaths, damageTaken: this.damageTaken }, this.level.parTime);
     const newStamps = STAMPS.filter(key => mastery[key] && !previousMastery[key]);
-    const bonus = 1000 + this.player.hearts * 200 + Math.max(0, Math.floor((this.level.parTime - this.elapsedMs / 1000) * 10));
+    const timeBonus = rankedScore ? Math.max(0, Math.floor((this.level.parTime - this.elapsedMs / 1000) * 10)) : 0;
+    const bonus = 1000 + this.player.hearts * 200 + timeBonus;
     this.score += bonus;
-    const newBest = this.score > prevBest;
+    const newBest = rankedScore && this.score > prevBest;
     this.time.delayedCall(1500, () => this.cameras.main.fadeOut(380, 0, 0, 0));
     const rating = this.computeRating(this.score);
     SaveManager.recordLevel(this.level.id, {
@@ -1458,10 +1525,10 @@ export class GameScene extends Phaser.Scene {
         timeMs: this.elapsedMs,
         gems: [...this.gemsCollected] as [boolean, boolean, boolean],
         completed: true,
-        mastery, rating,
+        mastery, rating, rankedScore, rankedTime,
       });
     this.time.delayedCall(1950, () => {
-      if (this.level.id === 9) {
+      if (this.level.finale) {
         this.scene.start('Ending', { score: this.score, timeMs: this.elapsedMs, gems: this.gemsCollected, character: this.player.characterId });
       } else {
         this.scene.start('Results', {
@@ -1553,7 +1620,7 @@ export class GameScene extends Phaser.Scene {
       switches: this.switches.filter(s => s.used).map(s => s.id),
       bossDefeated: this.bossDefeated, bossHp: this.boss?.hp ?? 6, bossPhase: this.boss?.phase ?? 1,
       character: this.player.characterId, objectVersion: 2,
-      deaths: this.deaths, damageTaken: this.damageTaken,
+      deaths: this.deaths, damageTaken: this.damageTaken, attempt: { ...this.attempt },
     });
   }
 
@@ -1565,6 +1632,7 @@ export class GameScene extends Phaser.Scene {
     this.lives = r.lives; this.score = r.score; this.coinsCollected = r.coins;
     this.elapsedMs = r.elapsedMs; this.gemsCollected = [...r.gems];
     this.deaths = r.deaths; this.damageTaken = r.damageTaken;
+    this.attempt = r.attempt ? { ...r.attempt } : { ...newAttempt(), ruleset: 0, assistance: 'unknown' };
     this.player.respawnAt(this.checkpoint.x, this.checkpoint.y);
     this.player.hearts = Phaser.Math.Clamp(r.hearts, 1, this.player.maxHearts);
     this.cameras.main.centerOn(this.player.x, this.player.y);

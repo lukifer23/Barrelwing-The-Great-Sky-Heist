@@ -26,7 +26,7 @@ Respawning resets damage and grants brief invulnerability. The translucency indi
 | Joystick down + HIT | Down + K | Downward strike |
 | PAUSE | Escape / P | Pause, settings, restart, or save and leave |
 
-Release and press JUMP again for each air recovery jump. The campaign's touch controls gain the HIT button only in Brawl. Keyboard and touch inputs use the same fighter logic.
+Release and press JUMP again for each air recovery jump. The campaign's touch controls gain the HIT button only in Brawl. A standard gamepad uses the D-pad or stick for direction, South for jump, East for dash, West for attack and Start for pause. Settings → Gamepad remaps the three action buttons. Rising recovery and directional strikes use the direction held when the action begins.
 
 ## Fighters and arenas
 

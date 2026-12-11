@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { SprintClass } from '../data/sprint';
+import type { Challenge } from '../data/sprint/challenge';
+import { getLevel } from '../data/levels';
 import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { AudioManager } from '../systems/AudioManager';
 import { Menu, addPanel } from '../ui/Menu';
@@ -8,15 +10,16 @@ import { bindMenuGamepad } from '../ui/MenuInput';
 export class PauseScene extends Phaser.Scene {
   private levelId = 1;
   private menu!: Menu;
-  private readyAt = 0;
   private sprintClass: SprintClass = 'classic';
+  private challenge?: Challenge;
   private target: 'Game' | 'SkySprint' = 'Game';
 
   constructor() { super('Pause'); }
 
-  init(data: { levelId?: number; music?: 'forest' | 'factory' | 'storm'; target?: 'Game' | 'SkySprint'; sprintClass?: SprintClass }): void {
+  init(data: { levelId?: number; music?: 'forest' | 'factory' | 'storm'; target?: 'Game' | 'SkySprint'; sprintClass?: SprintClass; challenge?: Challenge }): void {
     this.levelId = data.levelId ?? 1;
     this.sprintClass = data.sprintClass ?? 'classic';
+    this.challenge = data.challenge;
     this.target = data.target ?? 'Game';
   }
 
@@ -34,7 +37,7 @@ export class PauseScene extends Phaser.Scene {
       { label: 'RESUME FLIGHT', action: () => this.resumeGame() },
       { label: 'CONTROLS', action: () => this.openOverlay('Controls') },
       { label: 'SETTINGS', action: () => this.openOverlay('Settings') },
-      { label: 'RESTART SPRINT', action: () => { this.scene.stop(this.target); this.scene.start(this.target, { sprintClass: this.sprintClass }); } },
+      { label: 'RESTART SPRINT', action: () => { this.scene.stop(this.target); this.scene.start(this.target, { sprintClass: this.sprintClass, challenge: this.challenge }); } },
       { label: 'RETURN TO TITLE', action: () => this.returnTo('Title') },
     ] : [
       { label: 'RESUME', action: () => this.resumeGame() },
@@ -46,11 +49,10 @@ export class PauseScene extends Phaser.Scene {
       { label: 'RETURN TO TITLE', action: () => this.returnTo('Title') },
     ];
     this.menu = new Menu(this, items, { x: 240, y: 102, spacing: 17, align: 'center', fontSize: '8px', showHints: false });
-    bindMenuGamepad(this, this.menu, { onBack: () => this.resumeGame(), isEnabled: () => this.time.now >= this.readyAt });
-    this.readyAt = this.time.now + 240;
+    bindMenuGamepad(this, this.menu, { onBack: () => this.resumeGame() });
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || this.time.now < this.readyAt) return;
+      if (e.repeat) return;
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { this.resumeGame(); return; }
       this.menu.handleKey(e);
     };
@@ -80,7 +82,7 @@ export class PauseScene extends Phaser.Scene {
   private returnTo(key: 'WorldMap' | 'Title'): void {
     this.scene.stop(this.target);
     this.scene.stop();
-    this.scene.start(key, key === 'WorldMap' ? { trials: this.levelId >= 10 } : undefined);
+    this.scene.start(key, key === 'WorldMap' ? { trials: getLevel(this.levelId)?.kind === 'trial' } : undefined);
   }
 
   private openOverlay(key: 'Controls' | 'Settings'): void {

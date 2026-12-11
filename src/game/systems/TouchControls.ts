@@ -8,8 +8,8 @@ import type { Fighter } from '../brawl/Fighter';
 type Action = 'jump' | 'dash' | 'pause' | 'attack';
 let clearPointers: (() => void) | undefined;
 export const touchInput = {
-  held: new Set<Action>(), pressed: new Set<Action>(), axisX: 0, axisY: 0, dashAim: 0, attackAim: 0,
-  reset() { this.held.clear(); this.pressed.clear(); this.axisX = 0; this.axisY = 0; clearPointers?.(); },
+  held: new Set<Action>(), pressed: new Set<Action>(), released: new Set<Action>(), axisX: 0, axisY: 0, dashAim: 0, attackAim: 0,
+  reset() { this.held.clear(); this.pressed.clear(); this.released.clear(); this.axisX = 0; this.axisY = 0; clearPointers?.(); },
 };
 
 /** Screen-space analog stick with independent multi-touch action buttons. */
@@ -90,7 +90,13 @@ export function installTouchControls(game: Phaser.Game): void {
       touchInput.held.add(action); touchInput.pressed.add(action); button.classList.add('held');
       if (button.getAttribute('aria-disabled') !== 'true' && SaveManager.get().settings.haptics && Capacitor.isNativePlatform()) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined);
     });
-    const release = (e: PointerEvent) => { pointers.delete(e.pointerId); if (!pointers.size) { touchInput.held.delete(action); button.classList.remove('held'); } };
+    const release = (e: PointerEvent) => {
+      if (pointers.delete(e.pointerId) && !pointers.size) {
+        touchInput.held.delete(action);
+        touchInput.released.add(action);
+        button.classList.remove('held');
+      }
+    };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(event, release);
     root.append(button);
   }

@@ -6,7 +6,6 @@ export class AudioManager {
   private static game: Phaser.Game | null = null;
   private static current: Phaser.Sound.BaseSound | null = null;
   private static currentKey = '';
-  private static unlocked = false;
   private static fades = new Map<Phaser.Sound.BaseSound, number>();
 
   static bind(game: Phaser.Game): void {
@@ -14,10 +13,10 @@ export class AudioManager {
   }
 
   static unlock(): void {
-    if (this.unlocked || !this.game) return;
-    this.unlocked = true;
-    const sm = this.game.sound;
-    if (sm instanceof Phaser.Sound.WebAudioSoundManager) sm.context.resume().catch(() => undefined);
+    const sm = this.game?.sound;
+    if (sm instanceof Phaser.Sound.WebAudioSoundManager && sm.context.state !== 'running') {
+      void sm.context.resume().catch(() => undefined);
+    }
   }
 
   private static get musicVolume(): number {
@@ -109,7 +108,15 @@ export class AudioManager {
 
   static refreshVolumes(): void {
     this.setMusicVolumeLive();
-    if (this.game) this.game.sound.mute = SaveManager.get().settings.muted;
+    const sound = this.game?.sound;
+    if (!sound) return;
+    const muted = SaveManager.get().settings.muted;
+    if (sound instanceof Phaser.Sound.WebAudioSoundManager) {
+      // Update the parameter now, even if Web Audio hasn't rendered another quantum.
+      sound.masterMuteNode.gain.cancelScheduledValues(0);
+      sound.masterMuteNode.gain.value = muted ? 0 : 1;
+      sound.emit(Phaser.Sound.Events.GLOBAL_MUTE, sound, muted);
+    } else sound.mute = muted;
   }
 
   static get isMuted(): boolean {

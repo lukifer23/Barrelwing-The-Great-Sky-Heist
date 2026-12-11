@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { MAIN_LEVELS, TRIALS, WORLD_NAMES } from '../data/levels';
-import type { LevelDef } from '../data/levels/types';
+import { MAIN_LEVELS, TRIALS, WORLD_NAMES, type Stage } from '../data/levels';
 import { RATING_COLORS, RATING_LABELS } from '../data/levels/types';
 import { AudioManager } from '../systems/AudioManager';
 import { courierLevel, SaveManager } from '../systems/SaveManager';
 import { STAMPS, STAMP_LABELS } from '../data/mastery';
 import { bindGamepadActions } from '../ui/MenuInput';
+import { Menu } from '../ui/Menu';
 
 interface NodeView {
   id: number;
@@ -20,11 +20,8 @@ interface NodeView {
   lock: Phaser.GameObjects.Text;
 }
 
-const NODE_POS = [
-  [{ x: 92, y: 190 }, { x: 152, y: 142 }, { x: 92, y: 94 }],
-  [{ x: 242, y: 190 }, { x: 302, y: 142 }, { x: 242, y: 94 }],
-  [{ x: 392, y: 190 }, { x: 452, y: 142 }, { x: 392, y: 94 }],
-];
+const WORLDS = [...new Set(MAIN_LEVELS.map(stage => stage.world))];
+const chapter = (world: Stage['world']) => MAIN_LEVELS.filter(stage => stage.world === world);
 
 export class WorldMapScene extends Phaser.Scene {
   private nodes: NodeView[] = [];
@@ -35,13 +32,17 @@ export class WorldMapScene extends Phaser.Scene {
     if (this.scene.isActive() && this.cover !== this.isCover()) this.scene.restart({ trials: this.trialMode, selected: this.selected });
   };
   private trialMode = false;
-  private list: LevelDef[] = [];
+  private list: Stage[] = [];
+  private footer: { text: Phaser.GameObjects.Text; action: () => void }[] = [];
+  private footerIndex = -1;
   private infoTitle!: Phaser.GameObjects.Text;
   private infoMeta!: Phaser.GameObjects.Text;
   private infoGems!: Phaser.GameObjects.Text;
   private infoHint!: Phaser.GameObjects.Text;
   private bgClouds: Phaser.GameObjects.TileSprite[] = [];
   private keyHandler!: (e: KeyboardEvent) => void;
+  private entryMenu: Menu | null = null;
+  private entryOverlay: Phaser.GameObjects.Container | null = null;
 
   constructor() { super('WorldMap'); }
 
@@ -49,8 +50,13 @@ export class WorldMapScene extends Phaser.Scene {
     this.trialMode = !!data?.trials;
     this.nodes = [];
     this.bgClouds = [];
+    this.entryMenu = null;
+    this.entryOverlay = null;
+    this.footer = [];
+    this.footerIndex = -1;
     this.list = this.trialMode ? [...TRIALS] : [...MAIN_LEVELS];
-    this.selected = data?.selected ?? (this.trialMode ? 0 : Math.min(8, SaveManager.get().unlocked - 1));
+    const frontier = this.list.findIndex(stage => stage.id === SaveManager.get().unlocked);
+    this.selected = Phaser.Math.Clamp(data?.selected ?? Math.max(0, frontier), 0, this.list.length - 1);
   }
 
   create(): void {
@@ -58,8 +64,8 @@ export class WorldMapScene extends Phaser.Scene {
     this.cover = this.isCover();
     this.buildBackdrop();
     this.buildHeader();
-    if (!this.trialMode && !this.cover) this.buildPaths();
     this.buildNodes();
+    if (!this.trialMode && !this.cover) this.buildPaths();
     this.buildInfoPanel();
     this.buildFooter();
 
@@ -67,6 +73,19 @@ export class WorldMapScene extends Phaser.Scene {
     this.keyHandler = (e) => this.handleKey(e);
     this.input.keyboard?.on('keydown', this.keyHandler);
     bindGamepadActions(this, action => {
+      if (this.entryMenu) {
+        if (action === 'back') this.closeEntryMenu();
+        else if (action === 'up') this.entryMenu.move(-1);
+        else if (action === 'down') this.entryMenu.move(1);
+        else if (action === 'confirm') this.entryMenu.confirm();
+        return;
+      }
+      if (action === 'tab' || this.footerIndex >= 0) {
+        if (action === 'tab' || action === 'back') this.focusFooter(this.footerIndex < 0 ? 0 : -1);
+        else if (action === 'left' || action === 'right') this.moveFooter(action === 'left' ? -1 : 1);
+        else if (action === 'confirm') this.footer[this.footerIndex].action();
+        return;
+      }
       if (action === 'back') { this.scene.start(this.trialMode ? 'WorldMap' : 'Title'); return; }
       if (action === 'confirm') { this.enterSelected(); return; }
       if (action === 'attack') { this.openWorkshop(); return; }
@@ -115,10 +134,9 @@ export class WorldMapScene extends Phaser.Scene {
       return;
     }
 
-    const worlds = [1, 2, 3];
-    worlds.forEach((w, i) => {
-      const x = [92, 242, 392][i];
-      const unlocked = SaveManager.get().unlocked >= (w - 1) * 3 + 1;
+    WORLDS.forEach((w, i) => {
+      const x = GAME_WIDTH * (i + 0.5) / WORLDS.length;
+      const unlocked = chapter(w).some(stage => SaveManager.isLevelAvailable(stage.id));
       this.add.text(this.cover ? 240 : x, this.cover ? 70 + 46 * i : 52, WORLD_NAMES[w], {
         fontFamily: FONT_SMALL, fontSize: '8px',
         color: unlocked ? '#f0c060' : '#5a6480',
@@ -128,34 +146,19 @@ export class WorldMapScene extends Phaser.Scene {
     const d = SaveManager.get();
     const total = MAIN_LEVELS.reduce((n, l) => n + (d.levels[l.id]?.completed ? 1 : 0), 0);
     const gems = MAIN_LEVELS.reduce((n, l) => n + (d.levels[l.id]?.gems.filter(Boolean).length ?? 0), 0);
-    this.add.text(this.cover ? GAME_WIDTH - 20 : 10, this.cover ? 25 : 32, `${total}/9 STAGES   ·   ${gems}/27 GEMS`, {
+    this.add.text(this.cover ? GAME_WIDTH - 20 : 10, this.cover ? 25 : 32, `${total}/${MAIN_LEVELS.length} STAGES   ·   ${gems}/${MAIN_LEVELS.length * 3} GEMS`, {
       fontFamily: FONT_SMALL, fontSize: '7px', color: '#9fb0d0',
     }).setOrigin(this.cover ? 1 : 0, 0);
   }
 
   private buildPaths(): void {
-    const g = this.add.graphics();
+    const g = this.add.graphics().setDepth(-1);
     g.lineStyle(2, 0x6b5a3a, 0.55);
-    for (let w = 0; w < 3; w++) {
-      const p = NODE_POS[w];
-      g.strokeLineShape(new Phaser.Geom.Line(p[0].x, p[0].y, p[1].x, p[1].y));
-      g.strokeLineShape(new Phaser.Geom.Line(p[1].x, p[1].y, p[2].x, p[2].y));
-      if (w < 2) {
-        const from = p[2];
-        const to = NODE_POS[w + 1][0];
-        g.strokeLineShape(new Phaser.Geom.Line(from.x, from.y, to.x, to.y));
-      }
-    }
-    // dashed accents
-    g.lineStyle(1, 0xf0c060, 0.25);
-    for (let w = 0; w < 3; w++) {
-      const p = NODE_POS[w];
-      for (const [a, b] of [[p[0], p[1]], [p[1], p[2]]] as const) {
-        for (let t = 0.15; t < 1; t += 0.2) {
-          g.fillStyle(0xf0c060, 0.35);
-          g.fillCircle(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 1);
-        }
-      }
+    this.children.moveBelow(g, this.nodes[0].ring);
+    g.setDepth(0);
+    for (let i = 1; i < this.nodes.length; i++) {
+      const a = this.nodes[i - 1], b = this.nodes[i];
+      g.strokeLineShape(new Phaser.Geom.Line(a.x, a.y, b.x, b.y));
     }
   }
 
@@ -163,14 +166,20 @@ export class WorldMapScene extends Phaser.Scene {
     const save = SaveManager.get();
     const columns = Math.ceil(this.list.length / 2);
     this.list.forEach((level, i) => {
-      const pos = this.cover ? { x: 80 + (i % 3) * 160, y: 90 + Math.floor(i / 3) * 46 }
-        : this.trialMode ? { x: GAME_WIDTH * ((i % columns) + 0.5) / columns, y: 116 + Math.floor(i / columns) * 64 } : NODE_POS[level.world - 1][(level.id - 1) % 3];
+      const group = chapter(level.world);
+      const row = group.indexOf(level);
+      const world = WORLDS.indexOf(level.world);
+      const pos = this.cover && !this.trialMode
+        ? { x: GAME_WIDTH * (row + 0.5) / group.length, y: 90 + world * 46 }
+        : this.trialMode && this.cover ? { x: 80 + (i % 3) * 160, y: 90 + Math.floor(i / 3) * 46 }
+        : this.trialMode ? { x: GAME_WIDTH * ((i % columns) + 0.5) / columns, y: 116 + Math.floor(i / columns) * 64 }
+        : { x: GAME_WIDTH * (world + 0.5) / WORLDS.length + (row % 2 ? 28 : -14), y: 192 - row * (98 / Math.max(1, group.length - 1)) };
       const unlocked = SaveManager.isLevelAvailable(level.id);
       const rec = save.levels[level.id];
 
       const ring = this.add.circle(pos.x, pos.y, 20, 0x0b1020, 0.9).setStrokeStyle(2, unlocked ? 0xc8b48a : 0x3a4460);
       const disc = this.add.circle(pos.x, pos.y, 16, unlocked ? 0x1d2540 : 0x141a2e, 1).setStrokeStyle(1, unlocked ? 0x6b5a3a : 0x2a3350);
-      const label = this.add.text(pos.x, pos.y - 1, String(level.id), {
+      const label = this.add.text(pos.x, pos.y - 1, String(level.order), {
         fontFamily: '"Press Start 2P"', fontSize: '10px',
         color: unlocked ? '#f4e6c8' : '#5a6480',
       }).setOrigin(0.5);
@@ -193,7 +202,7 @@ export class WorldMapScene extends Phaser.Scene {
         }).setOrigin(0.5);
       }
       const hit = this.add.circle(pos.x, pos.y, 24, 0xffffff, 0.001).setInteractive({ useHandCursor: unlocked });
-      hit.on('pointerover', () => { this.selected = i; this.refreshSelection(); });
+      hit.on('pointerover', () => { if (!this.entryMenu) { this.selected = i; this.refreshSelection(); } });
       hit.on('pointerdown', () => { this.selected = i; this.refreshSelection(); this.enterSelected(); });
 
       this.nodes.push({ id: level.id, x: pos.x, y: pos.y, ring, disc, label, gems, stars, lock });
@@ -221,9 +230,13 @@ export class WorldMapScene extends Phaser.Scene {
 
   private buildFooter(): void {
     const touch = window.matchMedia('(pointer: coarse)').matches;
-    const button = (x: number, label: string, action: () => void) => this.add.text(
-      this.cover ? ({ 40: 58, 150: 230, 270: 401, 370: 150, 440: 326 }[x] ?? x) : x,
-      this.cover ? x >= 370 ? 58 : 44 : 68, label, { fontFamily: FONT_SMALL, fontSize: '7px', color: '#f0c060', padding: { x: 4, y: 4 } }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', action);
+    const button = (x: number, label: string, action: () => void) => {
+      const text = this.add.text(
+        this.cover ? ({ 40: 58, 150: 230, 270: 401, 370: 150, 440: 326 }[x] ?? x) : x,
+        this.cover ? x >= 370 ? 58 : 44 : 68, label, { fontFamily: FONT_SMALL, fontSize: '7px', color: '#f0c060', padding: { x: 4, y: 4 } }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', action);
+      this.footer.push({ text, action });
+      return text;
+    };
     button(40, 'BACK', () => this.scene.start(this.trialMode ? 'WorldMap' : 'Title'));
     const workshop = button(150, `${touch ? '' : 'U · '}UPGRADES (${SaveManager.shards})`, () => this.openWorkshop());
     const refreshBalance = () => workshop.setText(`${touch ? '' : 'U · '}UPGRADES (${SaveManager.shards})`);
@@ -233,7 +246,7 @@ export class WorldMapScene extends Phaser.Scene {
     if (SaveManager.get().completedGame) button(370, this.trialMode ? 'CAMPAIGN' : 'TRIALS', () => this.scene.restart({ trials: !this.trialMode }));
     if (SaveManager.get().bonusUnlocked) button(440, 'SPRINT', () => this.scene.start('SkySprint'));
     if (touch) return;
-    this.add.text(12, GAME_HEIGHT - 6, this.trialMode ? 'ARROWS SELECT   ·   ENTER PLAY   ·   ESC SKY MAP' : 'ARROWS SELECT   ·   ENTER PLAY   ·   ESC TITLE', {
+    this.add.text(12, GAME_HEIGHT - 6, 'TAB / SHOULDER — MAP MENU', {
       fontFamily: FONT_SMALL, fontSize: '6px', color: '#9fb0d0',
     }).setOrigin(0, 1).setAlpha(0.8);
     if (this.trialMode) return;
@@ -242,6 +255,16 @@ export class WorldMapScene extends Phaser.Scene {
         fontFamily: FONT_SMALL, fontSize: '6px', color: '#67e8f9',
       }).setOrigin(1, 1).setAlpha(0.9);
     }
+  }
+
+  private focusFooter(index: number): void {
+    this.footerIndex = index;
+    this.footer.forEach(({ text }, i) => text.setBackgroundColor(i === index ? '#523d22' : ''));
+  }
+
+  private moveFooter(delta: number): void {
+    this.focusFooter(Phaser.Math.Wrap(this.footerIndex + delta, 0, this.footer.length));
+    AudioManager.sfx('ui_move', { volume: 0.4 });
   }
 
   private refreshSelection(): void {
@@ -257,7 +280,7 @@ export class WorldMapScene extends Phaser.Scene {
     const level = this.list[this.selected];
     const rec = save.levels[level.id];
     const unlocked = SaveManager.isLevelAvailable(level.id);
-    this.infoTitle.setText(`${this.trialMode ? 'TRIAL' : String(level.id).padStart(2, '0')}  ${level.name.toUpperCase()}`);
+    this.infoTitle.setText(`${this.trialMode ? 'TRIAL' : String(level.order).padStart(2, '0')}  ${level.name.toUpperCase()}`);
     if (!unlocked) {
       this.infoMeta.setText(this.trialMode ? 'FINISH THE CAMPAIGN TO UNLOCK SKY TRIALS' : 'CLEAR THE PREVIOUS STAGE TO UNLOCK');
       this.infoGems.setText('');
@@ -265,12 +288,14 @@ export class WorldMapScene extends Phaser.Scene {
       return;
     }
     const time = rec.bestTimeMs ? this.formatTime(rec.bestTimeMs) : '—';
+    const legacy = rec.legacyTimeMs || rec.legacyScore
+      ? `   ·   LEGACY ${rec.legacyScore.toLocaleString('en-US')} / ${rec.legacyTimeMs ? this.formatTime(rec.legacyTimeMs) : '—'}` : '';
     const score = rec.bestScore ? rec.bestScore.toLocaleString('en-US') : '—';
-    const subtitle = window.matchMedia('(pointer: coarse)').matches ? '' : level.subtitle + '   ·   ';
-    this.infoMeta.setText(`${subtitle}BEST ${score}   ·   TIME ${time}`);
+    this.infoMeta.setText(`BEST ${score}   ·   TIME ${time}${legacy}`);
     const gems = rec.gems.filter(Boolean).length;
     this.infoGems.setText(`GEMS ${gems}/3 · ${RATING_LABELS[rec.rating]} · PAR ${this.formatTime(level.parTime * 1000)}\nSTAMPS: ${STAMPS.map(key => `${rec.mastery[key] ? '+' : '-'}${STAMP_LABELS[key]}`).join(' / ')}`);
-    this.infoHint.setText(window.matchMedia('(pointer: coarse)').matches ? '' : rec.completed ? 'ENTER — REPLAY' : 'ENTER — PLAY');
+    const suspended = save.run?.levelId === level.id;
+    this.infoHint.setText(suspended ? 'CHECKPOINT SAVED' : window.matchMedia('(pointer: coarse)').matches ? '' : rec.completed ? 'ENTER — REPLAY' : 'ENTER — PLAY');
   }
 
   private formatTime(ms: number): string {
@@ -279,7 +304,7 @@ export class WorldMapScene extends Phaser.Scene {
   }
 
   private moveDirection(action: 'up' | 'down' | 'left' | 'right'): void {
-    if (this.cover) {
+    if (this.cover && this.trialMode) {
       const delta = action === 'up' ? -3 : action === 'down' ? 3 : action === 'left' ? -1 : 1;
       this.selected = Phaser.Math.Clamp(this.selected + delta, 0, this.list.length - 1);
       AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection(); return;
@@ -292,65 +317,40 @@ export class WorldMapScene extends Phaser.Scene {
       AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection(); return;
     }
     const level = this.list[this.selected];
-    const col = level.world - 1;
-    const row = (level.id - 1) % 3;
-    if (action === 'left') this.selected = Math.max(0, col - 1) * 3 + row;
-    else if (action === 'right') this.selected = Math.min(2, col + 1) * 3 + row;
-    else if (action === 'up' && row < 2) this.selected = col * 3 + row + 1;
-    else if (action === 'down' && row > 0) this.selected = col * 3 + row - 1;
+    const world = WORLDS.indexOf(level.world);
+    const row = chapter(level.world).indexOf(level);
+    const along = this.cover ? action === 'right' || action === 'left' : action === 'up' || action === 'down';
+    const delta = action === 'right' || (this.cover ? action === 'down' : action === 'up') ? 1 : -1;
+    const targetWorld = WORLDS[Phaser.Math.Clamp(world + (along ? 0 : delta), 0, WORLDS.length - 1)];
+    const targetChapter = chapter(targetWorld);
+    const target = targetChapter[Phaser.Math.Clamp(row + (along ? delta : 0), 0, targetChapter.length - 1)];
+    this.selected = this.list.indexOf(target);
     AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
   }
 
   private handleKey(e: KeyboardEvent): void {
-    if (e.key === 'u' || e.key === 'U') { this.openWorkshop(); return; }
+    if (this.entryMenu) {
+      if (e.key === 'Escape') this.closeEntryMenu();
+      else this.entryMenu.handleKey(e);
+      return;
+    }
     if (e.repeat) return;
-    if (this.cover && ['ArrowUp', 'w', 'ArrowDown', 's', 'ArrowLeft', 'a', 'ArrowRight', 'd'].includes(e.key)) {
-      const delta = ['ArrowUp', 'w'].includes(e.key) ? -3 : ['ArrowDown', 's'].includes(e.key) ? 3 : ['ArrowLeft', 'a'].includes(e.key) ? -1 : 1;
-      this.selected = Phaser.Math.Clamp(this.selected + delta, 0, this.list.length - 1);
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection(); return;
-    }
-    if (this.trialMode) { this.handleTrialKey(e); return; }
-    const idx = this.selected;
-    const level = this.list[idx];
-    const col = level.world - 1;
-    const row = (level.id - 1) % 3;
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-      const nc = Math.max(0, col - 1);
-      this.selected = nc * 3 + row;
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
-    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-      const nc = Math.min(2, col + 1);
-      this.selected = nc * 3 + row;
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
-    } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-      if (row < 2) this.selected = col * 3 + row + 1;
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
-    } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-      if (row > 0) this.selected = col * 3 + row - 1;
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      this.enterSelected();
-    } else if (e.key === 'Escape') {
-      if (this.trialMode) this.scene.start('WorldMap');
-      else this.scene.start('Title');
-    } else if (e.key === 'k' || e.key === 'K') {
-      if (SaveManager.get().bonusUnlocked) this.scene.start('SkySprint');
-    }
-  }
-
-  private handleTrialKey(e: KeyboardEvent): void {
-    const columns = Math.ceil(this.list.length / 2);
-    const steps: Record<string, number> = { arrowleft: -1, a: -1, arrowright: 1, d: 1, arrowup: -columns, w: -columns, arrowdown: columns, s: columns };
-    const step = steps[e.key.toLowerCase()];
-    if (step) {
-      e.stopPropagation();
-      this.selected = Math.abs(step) === 1 ? Phaser.Math.Wrap(this.selected + step, 0, this.list.length)
-        : Phaser.Math.Clamp(this.selected + step, 0, this.list.length - 1);
-      AudioManager.sfx('ui_move', { volume: 0.4 }); this.refreshSelection();
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      this.enterSelected();
-    } else if (e.key === 'Escape') {
-      this.scene.start('WorldMap');
+    const key = e.key.toLowerCase();
+    const directions = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down' } as const;
+    const direction = directions[key as keyof typeof directions];
+    if (key === 'tab') {
+      e.preventDefault();
+      this.focusFooter(this.footerIndex < 0 ? 0 : -1);
+    } else if (this.footerIndex >= 0) {
+      if (key === 'escape') this.focusFooter(-1);
+      else if (direction === 'left' || direction === 'right') this.moveFooter(direction === 'left' ? -1 : 1);
+      else if (key === 'enter' || key === ' ') this.footer[this.footerIndex].action();
+    } else if (direction) this.moveDirection(direction);
+    else if (key === 'enter' || key === ' ') this.enterSelected();
+    else if (key === 'escape') this.scene.start(this.trialMode ? 'WorldMap' : 'Title');
+    else if (key === 'u') this.openWorkshop();
+    else if (key === 'k' && SaveManager.get().bonusUnlocked) {
+      this.scene.start('SkySprint');
     }
   }
 
@@ -360,9 +360,31 @@ export class WorldMapScene extends Phaser.Scene {
       AudioManager.sfx('bump', { volume: 0.4, rate: 0.8 });
       return;
     }
-    AudioManager.sfx('ui_confirm', { volume: 0.5 });
-    AudioManager.stopMusic(250);
-    this.scene.start('Game', { levelId: level.id });
+    if (this.entryMenu) return;
+    const start = (id: number, resume?: boolean) => {
+      AudioManager.sfx('ui_confirm', { volume: 0.5 });
+      AudioManager.stopMusic(250);
+      this.scene.start('Game', { levelId: id, resume });
+    };
+    const run = SaveManager.get().run;
+    if (!run) { start(level.id); return; }
+    const sameStage = run.levelId === level.id;
+    const shade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05070d, 0.82).setOrigin(0).setInteractive();
+    const panel = this.add.rectangle(240, 135, 352, 140, 0x141a2e).setStrokeStyle(2, 0xc8b48a);
+    const heading = this.add.text(240, 96, 'SUSPENDED DELIVERY', { fontFamily: FONT_SMALL, fontSize: '12px', color: '#f4e6c8' }).setOrigin(0.5);
+    this.entryOverlay = this.add.container(0, 0, [shade, panel, heading]).setDepth(300);
+    this.entryMenu = new Menu(this, [
+      { label: 'RESUME SAVED DELIVERY', action: () => start(run.levelId, true) },
+      { label: sameStage ? 'RESTART FROM BEGINNING' : 'REPLACE SAVE AND START STAGE', action: () => start(level.id) },
+      { label: 'BACK', action: () => this.closeEntryMenu() },
+    ], { x: 240, y: 122, spacing: 23, fontSize: '8px', showHints: false, depth: 301 });
+  }
+
+  private closeEntryMenu(): void {
+    this.entryMenu?.destroy();
+    this.entryOverlay?.destroy();
+    this.entryMenu = null;
+    this.entryOverlay = null;
   }
 
   override update(_t: number, delta: number): void {

@@ -22,13 +22,7 @@ async function press(page: Page, index: number, holdMs = 90): Promise<void> {
   await page.waitForTimeout(90);
 }
 
-async function hold(page: Page, index: number, ms: number): Promise<void> {
-  await page.evaluate(index => { (window as any).__pad.buttons[index].pressed = true; (window as any).__pad.buttons[index].value = 1; }, index);
-  await page.waitForTimeout(ms);
-  await page.evaluate(index => { (window as any).__pad.buttons[index].pressed = false; (window as any).__pad.buttons[index].value = 0; }, index);
-}
-
-test('controller navigates the title, profiles, stage, pause and Sprint without a keyboard', async ({ page }) => {
+test('controller navigates the title, profiles, stage, pause and Sprint and controls the courier', async ({ page }) => {
   await installPad(page);
   const errors = await boot(page);
   await page.waitForFunction(() => (window as any).__game.scene.isActive('Title'));
@@ -47,14 +41,37 @@ test('controller navigates the title, profiles, stage, pause and Sprint without 
   expect(await page.evaluate(() => (window as any).__game.scene.getScene('Game').inputMgr.jumpBufferMs)).toBe(0);
   await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = false; (window as any).__pad.buttons[0].value = 0; });
 
+  const playerState = () => page.evaluate(() => {
+    const g = (window as any).__game.scene.getScene('Game');
+    return { x: g.player.x, velocityX: g.player.body.velocity.x, velocityY: g.player.body.velocity.y,
+      flaps: g.player.flapCharges, dashReady: g.player.dashReady };
+  });
+  await page.waitForFunction(() => (window as any).__game.scene.getScene('Game').player.grounded);
   const startX = await page.evaluate(() => (window as any).__game.scene.getScene('Game').player.x);
-  await hold(page, BUTTON.right, 500);
-  expect(await page.evaluate(() => (window as any).__game.scene.getScene('Game').player.x)).toBeGreaterThan(startX + 25);
+  await page.evaluate(() => { (window as any).__pad.axes[0] = 0.5; });
+  await expect.poll(async () => (await playerState()).velocityX).toBeGreaterThan(30);
+  const slow = (await playerState()).velocityX;
+  await page.evaluate(() => { (window as any).__pad.axes[0] = 1; });
+  await expect.poll(async () => (await playerState()).velocityX).toBeGreaterThan(slow + 45);
+  expect((await playerState()).x).toBeGreaterThan(startX);
+  await page.evaluate(() => { (window as any).__pad.axes[0] = 0; });
+
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = true; });
+  await page.waitForFunction(() => (window as any).__game.scene.getScene('Game').player.body.velocity.y < -100);
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = false; });
+  await page.waitForFunction(() => !(window as any).__game.scene.getScene('Game').inputMgr.jumpHeld);
+  const charges = (await playerState()).flaps;
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = true; });
+  await page.waitForFunction(charges => (window as any).__game.scene.getScene('Game').player.flapCharges < charges, charges);
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = false; (window as any).__pad.buttons[1].pressed = true; });
+  await expect.poll(async () => (await playerState()).dashReady).toBe(false);
+  await page.evaluate(() => { (window as any).__pad.buttons[1].pressed = false; });
 
   await press(page, BUTTON.start);
   await page.waitForFunction(() => (window as any).__game.scene.isActive('Pause'));
-  await press(page, BUTTON.confirm);
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = true; });
   await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  await page.evaluate(() => { (window as any).__pad.buttons[0].pressed = false; });
 
   // Launch Sprint directly, then use only the controller for launch, pause and resume.
   await page.evaluate(() => {
@@ -121,5 +138,75 @@ test('controller reaches workshop, settings labels, Brawl roster and a rematch p
   await page.waitForFunction(() => (window as any).__game.scene.isActive('BrawlPause'));
   await press(page, BUTTON.back);
   await page.waitForFunction(() => (window as any).__game.scene.isActive('Brawl'));
+  expect(errors).toEqual([]);
+});
+
+test('Family Challenge saves separate real runs when two local players pass the controller', async ({ page }) => {
+  await installPad(page);
+  const errors = await boot(page);
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.registry.get('saves').recordLevel(3, { score: 0, timeMs: 0, completed: true, gems: [false, false, false] });
+    g.scene.stop('Title'); g.scene.start('Title');
+  });
+  await page.waitForFunction(() => (window as any).__game.scene.getScene('Title').menu.items.some((item: any) => item.label === 'SKY SPRINT'));
+  const index = await page.evaluate(() => (window as any).__game.scene.getScene('Title').menu.items.findIndex((item: any) => item.label === 'SKY SPRINT'));
+  for (let i = 0; i < index; i++) await press(page, BUTTON.down, 50);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('SkySprint'));
+  await press(page, BUTTON.attack);
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').familyMenu);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').challenge);
+  const challenge = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').challenge);
+  const code = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').familyButton.text);
+  expect(code).toMatch(/^BW1-[0-9A-Z]{6}$/);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
+  await press(page, BUTTON.down);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => (window as any).__game.registry.get('saves').get().slot === 2);
+  expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').familyButton.text)).toBe(code);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
+  const entries = await page.evaluate(challenge => (window as any).__game.registry.get('saves').challengeLeaderboard(challenge), challenge);
+  expect(entries.map((entry: any) => entry.player).sort()).toEqual(['PLAYER 1', 'PLAYER 2']);
+  expect(entries.every((entry: any) => entry.score > 0 && entry.ticks > 0)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('gamepad remapping changes the jump button used by the actual stage and restores defaults', async ({ page }) => {
+  await installPad(page);
+  const errors = await boot(page);
+  const choose = async (scene: 'Title' | 'Pause', label: string) => {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const selected = await page.evaluate(key => {
+        const menu = (window as any).__game.scene.getScene(key).menu;
+        return menu.items[menu.index].label;
+      }, scene);
+      if (selected === label) { await press(page, BUTTON.confirm); return; }
+      await press(page, BUTTON.down, 50);
+    }
+    throw new Error('Controller could not select ' + label);
+  };
+  await choose('Title', 'SETTINGS');
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Settings'));
+  await press(page, BUTTON.attack);
+  await press(page, BUTTON.right);
+  expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().settings.padBindings)).toEqual({ jump: 1, dash: 0, attack: 2 });
+  await press(page, BUTTON.back);
+  await choose('Title', 'NEW GAME');
+  await page.waitForFunction(() => (window as any).__game.scene.getScene('Game').player?.grounded);
+  await page.evaluate(() => { (window as any).__pad.buttons[1].pressed = true; });
+  await page.waitForFunction(() => (window as any).__game.scene.getScene('Game').player.body.velocity.y < -100);
+  await page.evaluate(() => { (window as any).__pad.buttons[1].pressed = false; });
+  await press(page, BUTTON.start);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Pause'));
+  await choose('Pause', 'SETTINGS');
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Settings'));
+  await press(page, BUTTON.attack);
+  await press(page, BUTTON.up);
+  await press(page, BUTTON.confirm);
+  expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().settings.padBindings)).toEqual({ jump: 0, dash: 1, attack: 2 });
   expect(errors).toEqual([]);
 });

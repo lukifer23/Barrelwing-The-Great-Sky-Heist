@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { LEVELS } from '../data/levels';
+import { getLevel, nextStage } from '../data/levels';
 import { RATING_COLORS, RATING_LABELS } from '../data/levels/types';
 import { AudioManager } from '../systems/AudioManager';
 import { courierLevel, SaveManager } from '../systems/SaveManager';
@@ -30,8 +30,9 @@ export class ResultsScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.fadeIn(280, 0, 0, 0);
-    const level = LEVELS.find(l => l.id === this.result.levelId)!;
-    const next = LEVELS.find(l => l.id === this.result.levelId + 1);
+    const level = getLevel(this.result.levelId)!;
+    const next = nextStage(level);
+    const trials = level.kind === 'trial';
     const d = this.result;
 
     this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0a0f1c).setOrigin(0);
@@ -50,7 +51,7 @@ export class ResultsScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(4);
       this.tweens.add({ targets: nb, alpha: 0.35, duration: 500, yoyo: true, repeat: 3 });
     }
-    this.add.text(240, 68, level.name.toUpperCase(), {
+    this.add.text(240, 68, (level.delivery?.arrival ?? level.name).toUpperCase(), {
       fontFamily: FONT_SMALL, fontSize: '8px', color: '#f4e6c8',
     }).setOrigin(0.5);
 
@@ -100,11 +101,11 @@ export class ResultsScene extends Phaser.Scene {
         label: 'NEXT STAGE', hint: next.name, action: () => { AudioManager.stopMusic(200); this.scene.start('Game', { levelId: next.id }); },
       }] : []),
       { label: 'REPLAY', hint: 'Score attack', action: () => this.scene.start('Game', { levelId: level.id }) },
-      { label: level.id >= 10 ? 'SKY TRIALS' : 'WORLD MAP', hint: 'Return to the map', action: () => this.scene.start('WorldMap', { trials: level.id >= 10 }) },
-      ...(level.id < 10 && SaveManager.get().completedGame ? [{ label: 'SKY TRIALS', hint: 'Post-campaign remixes', action: () => this.scene.start('WorldMap', { trials: true }) }] : []),
+      { label: trials ? 'SKY TRIALS' : 'WORLD MAP', hint: 'Return to the map', action: () => this.scene.start('WorldMap', { trials }) },
+      ...(!trials && SaveManager.get().completedGame ? [{ label: 'SKY TRIALS', hint: 'Post-campaign remixes', action: () => this.scene.start('WorldMap', { trials: true }) }] : []),
     ];
     const menu = new Menu(this, items, { x: 240, y: 198, spacing: 15, align: 'center', fontSize: '7px', showHints: false });
-    bindMenuGamepad(this, menu, { onBack: () => this.scene.start('WorldMap', { trials: level.id >= 10 }) });
+    bindMenuGamepad(this, menu, { onBack: () => this.scene.start('WorldMap', { trials }) });
 
     const onKey = (e: KeyboardEvent) => menu.handleKey(e);
     this.input.keyboard?.on('keydown', onKey);

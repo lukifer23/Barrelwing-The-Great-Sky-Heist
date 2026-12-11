@@ -70,7 +70,7 @@ export class Barrel extends Phaser.Physics.Arcade.Sprite {
     this.scene.events.emit('fx-dash', this.x, this.y, this.dir);
     this.scene.events.emit('fx-defeat', this.x, this.y);
     this.scene.events.emit('sfx', 'defeat', { volume: 0.35, rate: 1.2 });
-    this.scene.events.emit('barrel-smash', this.x, this.y);
+    this.scene.events.emit('barrel-smash', this.getData('objectId'));
     this.destroy();
   }
 }
