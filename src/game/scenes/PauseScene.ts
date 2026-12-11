@@ -33,7 +33,7 @@ export class PauseScene extends Phaser.Scene {
       fontFamily: '"Press Start 2P"', fontSize: '15px', color: '#f4e6c8',
     }).setOrigin(0.5).setShadow(2, 2, '#000000', 0, true, true);
     this.subtitle = this.add.text(240, 76, 'CATCH YOUR BREATH, COURIER', {
-      fontFamily: FONT_SMALL, fontSize: '7px', color: '#9fb0d0',
+      fontFamily: FONT_SMALL, fontSize: '7px', color: '#9fb0d0', align: 'center',
     }).setOrigin(0.5);
 
     this.showPauseMenu();
@@ -61,8 +61,8 @@ export class PauseScene extends Phaser.Scene {
       { label: 'RETURN TO TITLE', action: () => this.returnTo('Title') },
     ] : [
       { label: 'RESUME', action: () => this.resumeGame() },
-      { label: 'CHECKPOINT (-1 LIFE)', action: () => this.confirmRestart('RETURN TO CHECKPOINT? THIS SPENDS ONE LIFE.', 'SPEND ONE LIFE', () => this.restartCheckpoint()) },
-      { label: 'RESTART LEVEL', action: () => this.confirmRestart('START THIS DELIVERY OVER? CURRENT ATTEMPT WILL BE LOST.', 'START OVER', () => this.restartLevel()) },
+      { label: 'CHECKPOINT (-1 LIFE)', action: () => this.confirmRestart('RETURN TO CHECKPOINT?\nTHIS SPENDS ONE LIFE.', 'SPEND ONE LIFE', () => this.restartCheckpoint()) },
+      { label: 'RESTART LEVEL', action: () => this.confirmRestart('START THIS DELIVERY OVER?\nCURRENT ATTEMPT WILL BE LOST.', 'START OVER', () => this.restartLevel()) },
       { label: 'CONTROLS', action: () => this.openOverlay('Controls') },
       { label: 'SETTINGS', action: () => this.openOverlay('Settings') },
       { label: 'RETURN TO MAP', action: () => this.returnTo('WorldMap') },
@@ -73,7 +73,7 @@ export class PauseScene extends Phaser.Scene {
 
   private confirmRestart(question: string, label: string, action: () => void): void {
     this.confirmingRestart = true;
-    this.subtitle.setText(question).setWordWrapWidth(266);
+    this.subtitle.setText(question);
     this.menu.destroy();
     this.menu = new Menu(this, [
       { label: 'CANCEL', action: () => this.back() },

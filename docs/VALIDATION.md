@@ -4,6 +4,7 @@
 
 - Clean Windows install after the dependency reconciliation retained the optional platform packages. The first production run at that dependency baseline passed all 67 browser tests.
 - The core review checks exercise confirmation and cancellation using a virtual pad, immediate journal entries for a real Baron hit and both delivery switches, restored switch state, retained boss music during Continue, and visible attack lanes with reduced motion and mute.
+- Both restart confirmations fit inside the Pause panel at a 390 × 730 CSS-pixel viewport in the packaged web build with external network requests blocked.
 - Independent keyboard routes with unupgraded Pip collected all three gems and cleared each new delivery without deaths or Continues. Per-stage traces and screenshots are under `artifacts/routes/2026-12-11T17-30-48.128Z-jRHoEO`. The earlier continuous campaign and Trial acceptance is recorded below.
 - FFmpeg successfully decoded all 24 bundled audio files. Browser audio-state tests verify track selection and mute. Hardware audibility, the current Android install, and the Tekko stock launcher are pending.
 
