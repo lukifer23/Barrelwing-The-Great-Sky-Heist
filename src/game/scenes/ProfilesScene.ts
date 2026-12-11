@@ -1,3 +1,4 @@
+import { getLevel, MAIN_LEVELS } from '../data/levels';
 import Phaser from 'phaser';
 import { FONT_SMALL } from '../config';
 import { courierLevel, PROFILE_SLOTS, SaveManager } from '../systems/SaveManager';
@@ -17,8 +18,9 @@ export class ProfilesScene extends Phaser.Scene {
       const profile = slot === save.slot ? save : save.otherProfiles[slot];
       const y = 80 + i * 50;
       this.add.rectangle(240, y + 8, 394, 43, 0x1d2540).setStrokeStyle(1, slot === save.slot ? 0xf0c060 : 0x3a4460);
+      const stage = getLevel(profile?.unlocked ?? 0) ?? MAIN_LEVELS[0];
       const detail = profile
-        ? `${CHARACTERS[profile.selectedCharacter].name}   /   LEVEL ${courierLevel(profile).level}   /   STAGE ${profile.unlocked}   /   ${profile.brawl.wins} BRAWL WINS`
+        ? `${CHARACTERS[profile.selectedCharacter].name} L${courierLevel(profile).level} / ${stage.order}. ${stage.name} / ${profile.brawl.wins} BRAWL WINS`
         : 'Start a new delivery record';
       this.add.text(78, y + 11, detail, { fontFamily: FONT_SMALL, fontSize: '7px', color: '#9ff5ff' });
       return { label: `PLAYER ${slot}${slot === save.slot ? '   /   ACTIVE' : ''}`, action: () => {

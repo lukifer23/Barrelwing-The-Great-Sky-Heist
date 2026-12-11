@@ -485,3 +485,33 @@ test('moving and falling planks preserve their collision surfaces through travel
   expect(surfaces).toEqual({ traveled: true, reset: true, falling: true });
   expect(errors).toEqual([]);
 });
+
+test('profile delivery labels follow campaign order across save and reload', async ({ page }) => {
+  const errors = await boot(page);
+  const campaign = [1, 2, 3, 19, 4, 5, 6, 20, 7, 8, 21, 9];
+  for (const [index, id] of campaign.entries()) {
+    const frontier = await page.evaluate(id => {
+      const saves = (window as any).__game.registry.get('saves');
+      const available = saves.isLevelAvailable(id);
+      saves.recordLevel(id, { completed: true, score: 100, timeMs: 10000, gems: [false, false, false] });
+      return [available, saves.get().unlocked, saves.get().completedGame];
+    }, id);
+    expect(frontier).toEqual([true, campaign[index + 1] ?? 9, id === 9]);
+    const label = new Map([[3, '4. Postroot Crossing'], [6, '8. Return to Sender'], [8, '11. A Signal Above']]).get(id);
+    if (label) {
+      await page.reload();
+      await active(page, 'Title');
+      await choose(page, 'Title', 'PLAYER 1 / PROFILES');
+      await active(page, 'Profiles');
+      expect(await page.evaluate(label => (window as any).__game.scene.getScene('Profiles').children.list
+        .some((obj: any) => obj.text?.includes(label) && obj.getBounds().right < 437), label)).toBe(true);
+      await choose(page, 'Profiles', 'BACK TO TITLE');
+      await active(page, 'Title');
+    }
+  }
+  expect(await page.evaluate(() => {
+    const saves = (window as any).__game.registry.get('saves');
+    return Array.from({ length: 9 }, (_, i) => saves.isLevelAvailable(i + 10));
+  })).toEqual(Array(9).fill(true));
+  expect(errors).toEqual([]);
+});
