@@ -158,27 +158,22 @@ namespace
         }
     }
 
-    void set_game_sprites_visible(bool visible)
+    void hide_all_game_sprites()
     {
-        pip->set_visible(visible);
+        pip->set_visible(false);
         for(int i = 0; i < gate_pool; ++i)
         {
-            gate_tops[i].set_visible(visible);
-            gate_bottoms[i].set_visible(visible);
+            gate_tops[i].set_visible(false);
+            gate_bottoms[i].set_visible(false);
         }
         for(int i = 0; i < acorn_pool; ++i)
         {
-            acorn_sprites[i].set_visible(visible);
+            acorn_sprites[i].set_visible(false);
         }
         for(int i = 0; i < 3; ++i)
         {
-            heart_sprites[i].set_visible(visible && i < hearts);
+            heart_sprites[i].set_visible(false);
         }
-    }
-
-    void hide_all_game_sprites()
-    {
-        set_game_sprites_visible(false);
     }
 
     void write_text(const bn::string_view& line, int y)
@@ -204,7 +199,7 @@ namespace
     void render_title()
     {
         pip->set_visible(true);
-        pip->set_position(0, 18);
+        pip->set_position(-94, -38);
         text_sprites.clear();
         text_generator.set_center_alignment();
         write_text("BARRELWING", -66);
@@ -249,9 +244,9 @@ namespace
     {
         text_sprites.clear();
         text_generator.set_center_alignment();
-        write_text(current_class.label, -54);
-        write_text(challenge_mode ? "FAMILY CHALLENGE" : "READY", -34);
-        write_text(run_code(), -14);
+        write_text(current_class.label, -42);
+        write_text(challenge_mode ? "FAMILY CHALLENGE" : "READY", -25);
+        write_text(run_code(), -8);
         write_text("A / START  TAP TO RISE", 12);
         write_text("RELEASE TO FALL", 30);
     }
@@ -321,8 +316,10 @@ namespace
             gates[i] = gate_runtime();
         }
         current_state = state::ready;
-        set_game_sprites_visible(true);
-        pip->set_position(screen_x(bn::fixed(player_x)), screen_y(132) - assets::pip_feet_from_center);
+        hide_all_game_sprites();
+        for(auto* bg : {&sky_bg, &mid_bg, &tree_bg, &cloud_bg}) (*bg)->set_x(0);
+        pip->set_visible(true);
+        pip->set_position(0, 55);
         pip->set_tiles(bn::sprite_items::pip.tiles_item(), 0);
         refresh_heart_visibility();
         render_ready();
@@ -696,6 +693,7 @@ namespace
         }
         else if(bn::keypad::b_pressed())
         {
+            hide_all_game_sprites();
             current_state = state::code_entry;
             code_cursor = 0;
             code_error = false;
@@ -804,7 +802,7 @@ int main()
 
     hide_all_game_sprites();
     pip->set_visible(true);
-    pip->set_position(0, 18);
+    pip->set_position(-94, -38);
     text_generator.set_center_alignment();
     render_title();
 
@@ -840,6 +838,7 @@ int main()
                 render_title();
                 break;
         }
+        bn::bg_palettes::set_fade_intensity(current_state == state::playing ? bn::fixed(0) : bn::fixed(0.55));
         bn::core::update();
         (void) system_random.get();
     }
