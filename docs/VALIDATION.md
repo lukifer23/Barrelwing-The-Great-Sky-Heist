@@ -1,5 +1,20 @@
 # Validation and review
 
+## December 11 release-branch checks
+
+The source baseline was main at 2e0781c and the handheld branch at 29ef947. The packaged source is 71d776e on the release branch. Dependency updates remain on their own branches. [Release branch](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/tree/codex/barrelwing-release)
+
+- Windows local production validation passed 28 content checks, four handheld export checks and 66 Chromium regressions. The controller tests used a virtual standard pad. Chromium touch emulation exercised portrait and landscape flows. The debug Android build completed and its APK signing verification passed.
+- A separate production Chromium regression used only a virtual controller to open the BW1 editor, reject an invalid code and enter BW1-000V8C. The game launched the resulting seed 27 Gale challenge. The two-player regression also saved distinct results under both profile names.
+- The clean hosted web and Android jobs passed at 71d776e. The web job installed FFmpeg, confirmed the libopenmpt decoder, ran the actual exporter and uploaded diagnostics. The Android job uploaded its debug APK. [GitHub Actions validation](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/actions/runs/48827357404)
+- An ordinary-keyboard pilot started a fresh Pip profile from the title, bought the vitality upgrade from the Workshop and cleared all 12 deliveries through the Ending. The pilot used one Continue in Airstream Assembly and one on the flagship. With a completed-profile fixture and real movement inputs, it cleared all nine Trial exits. A separate unupgraded Pip run collected every gem and cleared each of the three new deliveries.
+- Automated play completed Normal Stock with each of the five couriers across all three arenas. Fenn versus Mallow also reached results in Easy Stock at Canopy Court, as did the Hard KO Race in the Storm arena. These are scripted observations.
+- Butano 21.10.1 and devkitARM 16.1.0 built the packaged GBA ROM. mGBA 0.10.5 exercised both classes over at least 30 gates, non-silent audio output, pause and resume, retries, Gale code entry, lethal hits, power-cycle save loading and SRAM sequence wrap. The TypeScript replay matched every frame through defeat. Classic finished after 2,942 frames with 34 gates and 1,967 points. Gale finished after 2,849 frames with 33 gates and 2,352 points.
+- The Windows SDL3 preview loaded three profiles through the actual menu, started Acorn Trail, rendered the play and pause screens and resumed from disk after reopening. Separate portable-core tests used movement input to clear Acorn Trail after reading a checkpoint from an older valid journal slot and to climb all six Barrel Bridge ladders and reach the exit. The SDL smoke used offscreen rendering and a test audio endpoint. Device-speaker output and physical controls remain unmeasured.
+- The Tekko stock firmware, ABI and launcher have yet to be observed from the unit or its TF1-OS card. The Windows preview covers Acorn Trail and Barrel Bridge. Tekko installation, controls, audio, power cycling and sustained performance require the physical unit. Android hardware and first-player human observations are also pending.
+
+Local evidence is under artifacts. Use the campaign and routes reports for per-stage trace data, the Brawl reports for matchup timelines, and gba-emulator/replay.json for the recorded Sprint frames. The release download checksums are listed in artifacts/release/SHA256SUMS.txt. [Build and hardware instructions](HANDHELD.md)
+
 ## November 27 controller pass
 
 Baseline on `feat/barrelwing-handheld`: Node 22.23.5, npm 10.9.9, 24 content checks, production build, and all 59 Chromium regressions passed before the input work. The existing boss/tutorial WIP was preserved and verified first.

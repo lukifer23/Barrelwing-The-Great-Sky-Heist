@@ -210,3 +210,32 @@ test('gamepad remapping changes the jump button used by the actual stage and res
   expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().settings.padBindings)).toEqual({ jump: 0, dash: 1, attack: 2 });
   expect(errors).toEqual([]);
 });
+
+test('Family Challenge accepts a Gale code entered entirely by controller', async ({ page }) => {
+  await installPad(page);
+  const errors = await boot(page);
+  await page.evaluate(() => {
+    const game = (window as any).__game;
+    for (const scene of game.scene.getScenes(true)) game.scene.stop(scene.scene.key);
+    game.scene.start('SkySprint');
+  });
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('SkySprint'));
+  await press(page, BUTTON.attack);
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').familyMenu);
+  await press(page, BUTTON.down);
+  await press(page, BUTTON.confirm);
+  const codeText = () => page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').codeText?.text);
+  expect(await codeText()).toContain('BW1-000000');
+  for (let i = 0; i < 6; i++) await press(page, BUTTON.confirm);
+  expect(await codeText()).toContain('INVALID CODE');
+  for (let i = 0; i < 5; i++) await press(page, BUTTON.left);
+  // BW1-000V8C uses indices 0, 0, 0, 27, 8 and 12 in the BW1 alphabet.
+  for (const steps of [0, 0, 0, -5, 8, 12]) {
+    for (let i = 0; i < Math.abs(steps); i++) await press(page, steps > 0 ? BUTTON.up : BUTTON.down);
+    await press(page, BUTTON.confirm);
+  }
+  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').challenge);
+  const challenge = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').challenge);
+  expect(challenge).toEqual({ seed: 27, category: 'gale' });
+  expect(errors).toEqual([]);
+});
