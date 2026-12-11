@@ -15,6 +15,9 @@ if [[ ! -d "$BUTANO_ROOT/butano" ]]; then
 fi
 
 cd "$ROOT"
+BUTANO_COMMIT=$(git -C "$BUTANO_ROOT" rev-parse HEAD)
+[[ "$BUTANO_COMMIT" == 67afc034335e2aa873091c6da20d9568984b8d0b ]] || { echo "Unexpected Butano revision" >&2; exit 1; }
+git -C "$BUTANO_ROOT" diff --quiet HEAD -- || { echo "Modified Butano sources" >&2; exit 1; }
 npm run export:handheld
 
 rm -rf "$GBA_DIR/graphics" "$GBA_DIR/audio"
@@ -31,50 +34,47 @@ cp "$ROOT"/build/handheld/v1/assets/audio/sprint_loop.mod "$GBA_DIR/audio/"
 
 VERSION_FILE="$GBA_DIR/build-toolchain.json"
 mkdir -p "$OUT_DIR"
-if command -v arm-none-eabi-g++ >/dev/null 2>&1 && [[ -n "${DEVKITARM:-}" ]]; then
-  echo "Building with native devkitARM"
-  make -C "$GBA_DIR" -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" BUTANO_ROOT="$BUTANO_ROOT"
-  TOOLCHAIN="native devkitARM: $(arm-none-eabi-g++ --version | head -1)"
-elif command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
-  echo "Building with $CONTAINER_IMAGE"
-  podman run --rm \
-    -v "$ROOT":/work \
-    -v "$BUTANO_ROOT":/butano:ro \
-    -w /work/handheld/gba \
-    "$CONTAINER_IMAGE" \
-    bash -lc 'export PATH=$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH; make -j4 BUTANO_ROOT=/butano'
-  TOOLCHAIN="container $CONTAINER_IMAGE / devkitARM 16.1.0"
-elif command -v docker >/dev/null 2>&1; then
-  echo "Building with $CONTAINER_IMAGE"
-  docker run --rm \
-    -v "$ROOT":/work \
-    -v "$BUTANO_ROOT":/butano:ro \
-    -w /work/handheld/gba \
-    "$CONTAINER_IMAGE" \
-    bash -lc 'export PATH=$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH; make -j4 BUTANO_ROOT=/butano'
-  TOOLCHAIN="container $CONTAINER_IMAGE / devkitARM 16.1.0"
+DIGEST=""
+if command -v arm-none-eabi-g++ >/dev/null && [[ -n "${DEVKITARM:-}" ]]; then
+  TOOLCHAIN=$("$DEVKITARM/bin/arm-none-eabi-g++" --version | head -1)
+  build() { make -C "$GBA_DIR" -j4 BUTANO_ROOT="$BUTANO_ROOT"; }
 else
-  echo "No GBA toolchain found. Install devkitARM or a container runtime; see docs/HANDHELD.md." >&2
-  exit 1
+  runtime=podman
+  if ! podman info >/dev/null 2>&1; then runtime=docker; fi
+  if ! "$runtime" image inspect "$CONTAINER_IMAGE" >/dev/null 2>&1; then "$runtime" pull "$CONTAINER_IMAGE"; fi
+  id=$("$runtime" image inspect "$CONTAINER_IMAGE" --format '{{.Id}}')
+  DIGEST=$("$runtime" image inspect "$id" --format '{{json .RepoDigests}}')
+  TOOLCHAIN=$("$runtime" run --rm "$id" bash -lc '$DEVKITARM/bin/arm-none-eabi-g++ --version | head -1')
+  build() {
+    "$runtime" run --rm -v "$ROOT":/work -v "$BUTANO_ROOT":/butano:ro -w /work/handheld/gba "$id" \
+      bash -lc 'export PATH=$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH; make -j4 BUTANO_ROOT=/butano'
+  }
 fi
-
-test -f "$ROM"
-cp "$ROM" "$OUT_DIR/barrelwing-sky-sprint.gba"
-if command -v shasum >/dev/null 2>&1; then
-  (cd "$OUT_DIR" && shasum -a 256 barrelwing-sky-sprint.gba > barrelwing-sky-sprint.gba.sha256)
-else
-  (cd "$OUT_DIR" && sha256sum barrelwing-sky-sprint.gba > barrelwing-sky-sprint.gba.sha256)
-fi
-cat > "$VERSION_FILE" <<EOF
-{
-  "rom": "barrelwing-sky-sprint.gba",
-  "butano": "21.10.1",
-  "contentVersion": "handheld-1",
-  "toolchain": "$TOOLCHAIN",
-  "commit": "$(git rev-parse HEAD)",
-  "sha256": "$(cut -d' ' -f1 "$OUT_DIR/barrelwing-sky-sprint.gba.sha256")"
-}
-EOF
+[[ "$TOOLCHAIN" == *16.1.0* ]] || { echo "Unexpected compiler: $TOOLCHAIN" >&2; exit 1; }
+# Force a new link and retain previous packaged builds outside the active output.
+archive=$(mktemp -d "$OUT_DIR/previous-XXXXXXXX")
+for file in "$OUT_DIR"/barrelwing-sky-sprint.* "$ROM" "${ROM%.gba}.elf"; do
+  if [[ -f "$file" ]]; then
+    if [[ "$file" == "$GBA_DIR/"* ]]; then mv "$file" "$archive/local-${file##*/}"; else mv "$file" "$archive/"; fi
+  fi
+done
+build
+test -s "$ROM" && test -s "${ROM%.gba}.elf" || exit 1
+cp "$ROM" "${ROM%.gba}.elf" "$OUT_DIR/"
+node --input-type=module - "$TOOLCHAIN" "$BUTANO_COMMIT" "$DIGEST" "${id:-}" "$VERSION_FILE" <<'JS'
+import {readFileSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+const [toolchain, butanoCommit, digests, imageId, version] = process.argv.slice(2);
+const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
+const base = 'artifacts/handheld/barrelwing-sky-sprint';
+const hash = ext => createHash('sha256').update(readFileSync(base + ext)).digest('hex');
+const {contentVersion, contentHash} = JSON.parse(readFileSync('build/handheld/v1/manifest.json'));
+const data = {rom:'barrelwing-sky-sprint.gba', butano:'21.10.1', butanoCommit, toolchain,
+  imageId, digests:JSON.parse(digests || '[]'), contentVersion, contentHash,
+  commit:git('rev-parse','HEAD'), dirty:!!git('status','--porcelain'), sha256:hash('.gba'), elfSha256:hash('.elf')};
+writeFileSync(base + '.gba.sha256', data.sha256 + '  ' + data.rom + '\n');
+writeFileSync(version, JSON.stringify(data,null,2) + '\n');
+JS
 cp "$VERSION_FILE" "$OUT_DIR/barrelwing-sky-sprint.toolchain.json"
-echo "ROM: $OUT_DIR/barrelwing-sky-sprint.gba"
 cat "$OUT_DIR/barrelwing-sky-sprint.gba.sha256"

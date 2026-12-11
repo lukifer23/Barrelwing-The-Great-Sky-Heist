@@ -10,6 +10,11 @@ import zlib
 from pathlib import Path
 
 
+def require(condition, message="GBA acceptance check failed"):
+    if not condition:
+        raise AssertionError(message)
+
+
 class GameInfo(ct.Structure):
     _fields_ = [('path', ct.c_char_p), ('data', ct.c_void_p), ('size', ct.c_size_t), ('meta', ct.c_char_p)]
 
@@ -95,7 +100,7 @@ class Emulator:
         self.game = GameInfo(str(rom).encode(), ct.cast(self.buffer, ct.c_void_p), len(self.rom), None)
         self.core.retro_load_game.argtypes = [ct.POINTER(GameInfo)]
         self.core.retro_load_game.restype = ct.c_bool
-        assert self.core.retro_load_game(ct.byref(self.game))
+        require(self.core.retro_load_game(ct.byref(self.game)))
         self.core.retro_get_memory_data.restype = ct.c_void_p
         self.core.retro_get_memory_size.restype = ct.c_size_t
 
@@ -122,12 +127,13 @@ class Emulator:
 
     def power_cycle(self, save):
         self.core.retro_unload_game()
-        assert self.core.retro_load_game(ct.byref(self.game))
+        require(self.core.retro_load_game(ct.byref(self.game)))
         ct.memmove(self.core.retro_get_memory_data(0), save, len(save))
         self.run(100)
 
     def screenshot(self, path):
         source, width, height, stride = self.video
+        require((width, height) == (240, 160), path)
         output = bytearray()
         for y in range(height):
             row = source[y * stride:(y + 1) * stride]
@@ -142,11 +148,19 @@ class Emulator:
                     blue = (value & 31) * 255 // 31
                 output.extend((red, green, blue))
         path.write_bytes(f'P6\n{width} {height}\n255\n'.encode() + output)
-        return len(set(zip(output[0::3], output[1::3], output[2::3])))
+        colors = len(set(zip(output[0::3], output[1::3], output[2::3])))
+        # Menu text is white. Results has only 16 colors once sprites disappear.
+        require(colors >= 16, path)
+        bands = {"results": [14, 32, 54, 70, 88, 105, 125, 142],
+                 "ready": [38, 55, 72, 92, 110], "invalid": [150], "pause": [40, 80, 98]}
+        for center in bands.get(path.stem, []):
+            band = output[(center - 5)*720:(center + 6)*720]
+            require(sum(min(band[i:i+3]) >= 245 for i in range(0, len(band), 3)) >= 20, (path, center))
+        return colors
 
     def gate_list(self):
         count = self.number('gate_count')
-        assert 0 <= count <= 8
+        require(0 <= count <= 8)
         start = self.labels['gates']
         data = ct.string_at(self.address(start, count * 32), count * 32)
         return [(x / 4096, gap, size, bool(coins)) for x, gap, size, coins in
@@ -156,7 +170,7 @@ class Emulator:
         tick = self.number('frame_counter')
         if not tick or (trace and trace[-1]['tick'] == tick):
             return
-        assert tick == len(trace) + 1, (tick, len(trace))
+        require(tick == len(trace) + 1, (tick, len(trace)))
         elapsed = self.number('elapsed_ms')
         trace.append({'tick': tick, 'flap': elapsed == self.number('last_flap_ms'),
                       **{key: self.number(label) for key, label in (
@@ -212,47 +226,56 @@ def main():
     game = Emulator(config.core, config.rom, symbols(config.nm, config.elf))
     state = lambda: game.number('current_state')
     game.run(160)
-    assert state() == TITLE
+    require(state() == TITLE)
     pixels = game.screenshot(out / 'title.ppm')
-    assert pixels > 20, f'Title had only {pixels} colors'
+    require(pixels > 20, f'Title had only {pixels} colors')
     game.tap(A)
-    assert state() == READY
+    require(state() == READY)
     seed = game.number('run_seed')
-    assert 0 < seed < 1 << 20
+    require(0 < seed < 1 << 20)
+    game.run(5)
     game.screenshot(out / 'ready.ppm')
     classic_trace = []
     for keys in [(A,), (A,), (), ()]:
         game.advance(classic_trace, *keys)
-    assert state() == PLAY
+    require(state() == PLAY)
     for _ in range(180):
         game.advance(classic_trace)
     game.screenshot(out / 'classic.ppm')
     for keys in [(START,), (START,), (), ()]:
         game.advance(classic_trace, *keys)
-    assert state() == PAUSE
+    require(state() == PAUSE)
     ticks = game.number('elapsed_ms')
     game.run(60)
-    assert game.number('elapsed_ms') == ticks
+    game.screenshot(out / "pause.ppm")
+    require(game.number('elapsed_ms') == ticks)
     for keys in [(START,), (START,), (), ()]:
         game.advance(classic_trace, *keys)
-    assert state() == PLAY
+    require(state() == PLAY)
     classic = pilot(game, classic_trace, 4100)
-    assert classic['passed'] >= 30 and classic['acornPoints'] > 0
+    require(classic['passed'] >= 30 and classic['acornPoints'] > 0)
     for _ in range(2700):
         if state() != PLAY:
             break
         game.advance(classic_trace)
-    assert state() == OVER
-    assert game.samples > 0
+    require(state() == OVER)
+    require(game.samples > 0)
+    # Freeze the trace at defeat. Only advance presentation from here.
+    game.run(6)
+    require(state() == OVER)
     game.screenshot(out / 'results.ppm')
     score = game.number('score')
     sram = game.save()
-    assert struct.unpack_from('<IHHI', sram, 128)[3] == score and score > 0
+    require(struct.unpack_from('<IHHI', sram, 128)[3] == score and score > 0)
     game.tap(A)
-    assert state() == READY and game.number('run_seed') == seed
+    require(state() == READY and game.number('run_seed') == seed)
+    game.run(5)
+    require(game.number("gate_count") == 0)
+    game.screenshot(out / "retry.ppm")
+    require((out / "retry.ppm").read_bytes() == (out / "ready.ppm").read_bytes())
     game.power_cycle(sram)
-    assert state() == TITLE and game.save() == sram
-    assert game.number('saved') == score
+    require(state() == TITLE and game.save() == sram)
+    require(game.number('saved') == score)
     wrap = bytearray(sram)
     record_size = 120
     template = sram[128:128 + record_size]
@@ -262,10 +285,26 @@ def main():
         struct.pack_into('<I', record, record_size - 4, zlib.crc32(record[:-4]))
         wrap[offset:offset + record_size] = record
     game.power_cycle(bytes(wrap))
-    assert state() == TITLE and game.number('saved') == score + 50
+    require(state() == TITLE and game.number('saved') == score + 50)
+    wrap[256] ^= 1
+    game.power_cycle(bytes(wrap))
+    require(game.number("saved") == score)
+    wrap[128] ^= 1
+    game.power_cycle(bytes(wrap))
+    require(game.number("saved") == 0)
+    legacy = struct.pack("<IHH6I", 0x42575331, 1, 4, 123, 456, 0, 0, 0, 0)
+    wrap[:36] = legacy + struct.pack("<I", zlib.crc32(legacy))
+    game.power_cycle(bytes(wrap))
+    require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) == (123, 456))
     game.power_cycle(sram)
     game.tap(B)
-    assert state() == CODE
+    for _ in range(6):
+        game.tap(A)
+    require(state() == CODE)
+    game.screenshot(out / "invalid.ppm")
+    game.tap(B)
+    game.tap(B)
+    require(state() == CODE)
     challenge_seed = 27
     code = course_code(challenge_seed, 1)
     alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -278,21 +317,26 @@ def main():
         game.screenshot(out / 'code-failure.ppm')
         entered = ct.string_at(game.address(game.labels['code_chars'], 6), 6)
         raise AssertionError(f'Code {code} entered as {entered!r}, at character {game.number("code_cursor")}')
-    assert game.number('class_index') == 1 and game.number('run_seed') == challenge_seed
+    require(game.number('class_index') == 1 and game.number('run_seed') == challenge_seed)
     gale_trace = []
     for keys in [(A,), (A,), (), ()]:
         game.advance(gale_trace, *keys)
     gale = pilot(game, gale_trace, 4100)
-    assert gale['passed'] >= 30 and gale['acornPoints'] > 0
+    require(gale['passed'] >= 30 and gale['acornPoints'] > 0)
     game.screenshot(out / 'gale.ppm')
     for _ in range(1000):
         if state() != PLAY:
             break
         game.advance(gale_trace)
-    assert state() == OVER and game.number('hearts') == 0
+    require(state() == OVER and game.number('hearts') == 0)
+    game.run(6)
+    family = game.save()
+    require(struct.unpack_from("<II", family, 264) == (score, 0))
+    game.power_cycle(family)
+    require(game.save() == family and game.number("saved") == score)
     (out / 'replay.json').write_text(json.dumps([
-        {'category': 'classic', 'seed': seed, 'trace': classic_trace},
-        {'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
+        {'ruleset': 1, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
+        {'ruleset': 1, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
     result = {'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
               'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
