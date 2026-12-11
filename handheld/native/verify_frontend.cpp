@@ -1,3 +1,5 @@
+#include "isolated.hpp"
+#include <fstream>
 #define BARRELWING_FRONTEND_TEST
 #include "desktop.cpp"
 
@@ -23,9 +25,7 @@ void capture(Game& game, SDL_Renderer* renderer, const std::filesystem::path& fi
 int main(int argc, char** argv) {
     try {
         if (argc != 3) throw std::runtime_error("Pass the content directory and a new output directory");
-        const Path content(argv[1]), output(argv[2]);
-        if (std::filesystem::exists(output)) throw std::runtime_error("Use a new verification directory");
-        std::filesystem::create_directories(output);
+        const Path content(argv[1]), output = newVerificationDirectory(argv[2]);
         check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD), "Initialize SDL");
         SDL_Window* window = nullptr;
         SDL_Renderer* renderer = nullptr;
@@ -59,6 +59,25 @@ int main(int argc, char** argv) {
             press(game, SDL_SCANCODE_RETURN);
             capture(game, renderer, output / "resumed.bmp");
             game.shutdown();
+        }
+        {
+            // A file in place of the parent directory reliably fails even as root.
+            const Path blocked = output / "blocked";
+            std::ofstream(blocked) << "sentinel";
+            Game game(renderer, content, blocked / "save");
+            for (int i = 0; i < 3; ++i) press(game, SDL_SCANCODE_RETURN);
+            press(game, SDL_SCANCODE_P);
+            press(game, SDL_SCANCODE_DOWN);
+            press(game, SDL_SCANCODE_RETURN); // Save and Return
+            press(game, SDL_SCANCODE_ESCAPE);
+            press(game, SDL_SCANCODE_DOWN);
+            press(game, SDL_SCANCODE_RETURN); // Save and Exit
+            capture(game, renderer, output / "save-error.bmp");
+            if (game.shutdown()) throw std::runtime_error("Quit acknowledged a failed write");
+            std::filesystem::rename(blocked, output / "sentinel");
+            if (!game.shutdown()) throw std::runtime_error("Retry failed");
+            Journal check(blocked / "save");
+            if (!check.save.profiles[0].run) throw std::runtime_error("Retry lost the session");
         }
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);

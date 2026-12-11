@@ -1,5 +1,8 @@
 #include "journal.hpp"
 
+#include "acorn_trail.hpp"
+#include <algorithm>
+#include <set>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -54,25 +57,43 @@ std::optional<Save> read(const std::filesystem::path& path) {
     const std::string contents((std::istreambuf_iterator<char>(file)), {});
     if (digest(contents) != expected) return std::nullopt;
     std::istringstream data(contents);
+    if (contents.find('-') != std::string::npos) return std::nullopt;
     Save save;
-    if (!(data >> save.revision >> save.selected) || save.selected < 0 || save.selected >= 3) return std::nullopt;
+    if (!(data >> save.revision >> save.selected) || save.revision == 0 || save.revision == UINT64_MAX || save.selected < 0 || save.selected >= 3) return std::nullopt;
     for (auto& profile : save.profiles) {
         bool hasRun = false;
-        if (!(data >> profile.bestScore >> hasRun) || profile.bestScore < 0) return std::nullopt;
-        if (!legacy && (!(data >> profile.bridgeUnlocked >> profile.bridgeBest) || profile.bridgeBest < 0)) return std::nullopt;
+        if (!(data >> profile.bestScore >> hasRun) || profile.bestScore < 0 || profile.bestScore > 1000000000) return std::nullopt;
+        if (!legacy && (!(data >> profile.bridgeUnlocked >> profile.bridgeBest) || profile.bridgeBest < 0 || profile.bridgeBest > 1000000000)) return std::nullopt;
         if (legacy) profile.bridgeUnlocked = profile.bestScore > 0;
         if (!hasRun) continue;
         auto& r = profile.run.emplace();
-        if (!legacy && (!(data >> r.stageId) || (r.stageId != 1 && r.stageId != 2))) return std::nullopt;
+        if (!legacy && !(data >> r.stageId)) return std::nullopt;
+        const auto stage = std::ranges::find(content::stages, r.stageId, &StageData::id);
+        if (stage == std::end(content::stages)) return std::nullopt;
+        const auto objects = stage->objects;
         if (!(data >> r.checkpoint >> r.lives >> r.hearts >> r.coins >> r.score >> r.deaths >> r.ticks)
-            || r.lives < 1 || r.hearts < 1 || r.hearts > 3 || r.coins < 0 || r.score < 0 || r.deaths < 0) return std::nullopt;
+            || r.lives > 1000 || r.coins > 1000000 || r.score > 1000000000 || r.deaths > 1000000 || r.ticks > 2000000000 || r.lives < 1 || r.hearts < 1 || r.hearts > 3 || r.coins < 0 || r.score < 0 || r.deaths < 0) return std::nullopt;
+        if (r.checkpoint && !std::ranges::any_of(objects, [&](auto& o) {
+            return o.kind == ObjectKind::checkpoint && o.id == r.checkpoint;
+        })) return std::nullopt;
+        std::set<std::uint32_t> seen;
         for (auto* ids : {&r.collected, &r.defeated}) {
             unsigned count;
-            if (!(data >> count) || count > 512) return std::nullopt;
+            if (!(data >> count) || count > objects.size()) return std::nullopt;
             ids->resize(count);
-            for (auto& id : *ids) if (!(data >> id)) return std::nullopt;
+            for (auto& id : *ids) {
+                if (!(data >> id) || !seen.insert(id).second) return std::nullopt;
+                const auto obj = std::ranges::find(objects, id, &Object::id);
+                if (obj == objects.end()) return std::nullopt;
+                const auto kind = obj->kind;
+                if (ids == &r.defeated ? kind != ObjectKind::enemy :
+                    kind != ObjectKind::coin && kind != ObjectKind::gem && kind != ObjectKind::powerup)
+                    return std::nullopt;
+            }
         }
     }
+    data >> std::ws;
+    if (!data.eof()) return std::nullopt;
     return save;
 }
 
@@ -86,13 +107,22 @@ bool write(const std::filesystem::path& directory, int slot, const Save& save) {
     if (error) return false;
     const auto target = slotPath(directory, slot);
     auto staging = target;
-    staging += ".tmp";
+    staging += "." + std::to_string(save.revision) + ".tmp";
+    while (std::filesystem::exists(std::filesystem::symlink_status(staging, error))) {
+        staging += ".new";
+        if (staging.filename().native().size() > 220) return false;
+    }
+    if (std::filesystem::is_regular_file(target, error) && !read(target)) {
+        auto backup = target;
+        backup += ".damaged." + std::to_string(save.revision);
+        if (!std::filesystem::copy_file(target, backup, error)) return false;
+    }
     const auto bytes = encode(save);
 #ifdef _WIN32
     FILE* file = nullptr;
-    if (_wfopen_s(&file, staging.c_str(), L"wb") != 0) return false;
+    if (_wfopen_s(&file, staging.c_str(), L"wbx") != 0) return false;
 #else
-    auto* file = std::fopen(staging.c_str(), "wb");
+    auto* file = std::fopen(staging.c_str(), "wbx");
 #endif
     if (!file) return false;
     bool ok = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size() && std::fflush(file) == 0;
@@ -123,11 +153,23 @@ bool write(const std::filesystem::path& directory, int slot, const Save& save) {
 
 Journal::Journal(std::filesystem::path path) : directory(std::move(path)) {
     for (int i = 0; i < 2; ++i) {
-        if (auto value = read(slotPath(directory, i)); value && value->revision > save.revision) {
+        const auto path = slotPath(directory, i);
+        std::error_code ec;
+        if (std::filesystem::is_symlink(path, ec)) { protectedSave = true; continue; }
+        if (std::filesystem::is_regular_file(path, ec)) {
+            std::ifstream file(path, std::ios::binary);
+            std::string header;
+            file.width(16);
+            file >> header;
+            if (header.starts_with("BWN") && header != "BWN1" && header != "BWN2") protectedSave = true;
+        }
+        if (auto value = read(path); value && value->revision > save.revision) {
             save = std::move(*value);
             nextSlot = 1 - i;
         }
     }
+    committed = save.revision;
+    writeFailed = protectedSave;
     worker = std::thread(&Journal::writeLoop, this);
 }
 
@@ -149,9 +191,10 @@ void Journal::enqueue() {
     changed.notify_one();
 }
 
-void Journal::flush() {
+bool Journal::flush() {
     std::unique_lock lock(mutex);
     changed.wait(lock, [&] { return !pending && !writing; });
+    return !protectedSave && committed == save.revision;
 }
 
 void Journal::writeLoop() {
@@ -163,10 +206,11 @@ void Journal::writeLoop() {
         pending.reset();
         writing = true;
         lock.unlock();
-        const bool succeeded = write(directory, nextSlot, snapshot);
+        const bool succeeded = !protectedSave && write(directory, nextSlot, snapshot);
         if (succeeded) nextSlot = 1 - nextSlot;
         writeFailed = !succeeded;
         lock.lock();
+        if (succeeded) committed = snapshot.revision;
         writing = false;
         changed.notify_all();
     }

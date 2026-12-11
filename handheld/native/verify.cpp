@@ -1,3 +1,4 @@
+#include "isolated.hpp"
 #include "acorn_trail.hpp"
 #include "journal.hpp"
 
@@ -112,7 +113,29 @@ void clearBridge() {
 int main(int argc, char** argv) {
     try {
         expect(argc == 2, "verification requires an isolated save directory");
-        const std::filesystem::path directory(argv[1]);
+        const auto directory = newVerificationDirectory(argv[1]);
+        {
+            const auto future = directory / "future";
+            std::filesystem::create_directory(future);
+            std::ofstream(future / "delivery-0.save") << "BWN3 123";
+            Journal protectedJournal(future);
+            protectedJournal.enqueue();
+            expect(!protectedJournal.flush(), "future format was overwritten");
+        }
+        {
+            Journal rapid(directory / "rapid");
+            for (int i = 0; i < 100; ++i) {
+                rapid.save.selected = i % 3;
+                rapid.save.profiles[i % 3].bestScore = i;
+                rapid.enqueue();
+            }
+            expect(rapid.flush(), "rapid saves failed");
+        }
+        {
+            Journal rapid(directory / "rapid");
+            expect(rapid.save.revision == 100 && rapid.save.profiles[0].bestScore == 99 &&
+                rapid.save.profiles[2].bestScore == 98, "stale save acknowledged");
+        }
         Campaign fromStart;
         Pilot agent;
         bool jumped = false, dashed = false, flapped = false, damage = false;

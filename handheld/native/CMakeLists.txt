@@ -13,8 +13,9 @@ target_include_directories(barrelwing_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" 
 target_link_libraries(barrelwing_core PUBLIC Threads::Threads)
 add_executable(barrelwing desktop.cpp)
 target_link_libraries(barrelwing PRIVATE barrelwing_core SDL3::SDL3)
-add_custom_command(TARGET barrelwing POST_BUILD
+add_custom_target(barrelwing_content ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${BARRELWING_CONTENT}" "$<TARGET_FILE_DIR:barrelwing>/content")
+add_dependencies(barrelwing barrelwing_content)
 if(WIN32)
     add_custom_command(TARGET barrelwing POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:barrelwing>)

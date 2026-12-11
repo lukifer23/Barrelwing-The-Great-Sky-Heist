@@ -35,7 +35,7 @@ public:
     Save save;
     void enqueue();
     bool failed() const { return writeFailed; }
-    void flush();
+    bool flush();
 
 private:
     void writeLoop();
@@ -47,6 +47,8 @@ private:
     std::optional<Save> pending;
     bool stopping = false, writing = false;
     int nextSlot = 0;
+    std::uint64_t committed = 0;
+    bool protectedSave = false;
     std::thread worker;
 };
 

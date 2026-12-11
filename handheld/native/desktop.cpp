@@ -148,6 +148,9 @@ class Controls {
     bool pressed(SDL_GamepadButton which) const { return SDL_GetGamepadButton(pad, which); }
 public:
     ~Controls() { if (pad) SDL_CloseGamepad(pad); }
+    bool removed(const SDL_Event& event) const {
+        return pad && event.type == SDL_EVENT_GAMEPAD_REMOVED && event.gdevice.which == SDL_GetGamepadID(pad);
+    }
     bool connected() const { return pad != nullptr; }
     void handle(const SDL_Event& event) {
         if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
@@ -158,6 +161,14 @@ public:
         if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad && event.gdevice.which == SDL_GetGamepadID(pad)) {
             SDL_CloseGamepad(pad);
             pad = nullptr;
+            ready = analog = false;
+            previous = {};
+            edges = {};
+            int count = 0;
+            auto ids = SDL_GetGamepads(&count);
+            for (int i = 0; i < count && !pad; ++i)
+                if (ids[i] != event.gdevice.which) pad = SDL_OpenGamepad(ids[i]);
+            SDL_free(ids);
         }
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) { ready = false; edges = {}; }
         if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) return;
@@ -187,7 +198,7 @@ public:
         const bool down = pressed(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > 0.52f;
         const float dpad = float(pressed(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) - float(pressed(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
         if (!ready) {
-            ready = !south && !east && !start && !up && !down && !dpad && std::abs(x) < 0.18f;
+            ready = !south && !east && !start && !up && !down && !dpad && std::abs(y) < 0.18f && std::abs(x) < 0.18f;
             return result;
         }
         result.confirm |= south && !previous[0];
@@ -217,6 +228,23 @@ class Game {
     std::optional<Campaign> campaign;
     Screen screen = Screen::title;
     int choice = 0;
+    bool recovering = false, exiting = false;
+    int recoveryChoice = 0;
+
+    bool finish(bool quit) {
+        if (screen == Screen::play) pause();
+        else if (screen == Screen::pause) persist();
+        else if (journal.failed()) journal.enqueue();
+        exiting = quit;
+        recovering = !journal.flush();
+        recoveryChoice = 0;
+        if (recovering) return true;
+        if (quit) return false;
+        campaign.reset();
+        open(Screen::delivery);
+        audio.track("title");
+        return true;
+    }
 
     Profile& profile() { return journal.save.profiles[journal.save.selected]; }
     void open(Screen target, int focus = 0) { screen = target; choice = focus; }
@@ -330,17 +358,25 @@ public:
         : renderer(renderer), art(renderer, contentDir), audio(contentDir), journal(saveDir) { audio.track("title"); }
 
     void handle(const SDL_Event& event) {
+        const bool disconnected = controls.removed(event);
         controls.handle(event);
-        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && screen == Screen::play) pause();
+        if ((disconnected || event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST) && screen == Screen::play) pause();
     }
     bool step() {
         const auto keys = controls.take(screen == Screen::play);
+        if (recovering) {
+            recoveryChoice = (recoveryChoice + 3 + int(keys.down) - int(keys.up)) % 3;
+            if (keys.back || (keys.confirm && recoveryChoice == 1)) recovering = false;
+            else if (keys.confirm && recoveryChoice == 0) return finish(exiting);
+            else if (keys.confirm) return false;
+            return true;
+        }
         if (keys.mute) audio.toggleMute();
         switch (screen) {
         case Screen::title:
             select(keys, 2);
             if (keys.confirm && choice == 0) open(Screen::profiles, journal.save.selected);
-            else if (keys.back || keys.confirm) return false;
+            else if (keys.back || keys.confirm) return finish(true);
             break;
         case Screen::profiles:
             select(keys, 3);
@@ -384,8 +420,7 @@ public:
         case Screen::pause:
             select(keys, 3);
             if (keys.pause || keys.back || (keys.confirm && choice == 0)) open(Screen::play);
-            else if (keys.confirm && choice == 1) { campaign.reset(); open(Screen::delivery); audio.track("title"); }
-            else if (keys.confirm) return false;
+            else if (keys.confirm) return finish(choice == 2);
             break;
         case Screen::results:
         case Screen::defeat: {
@@ -405,7 +440,7 @@ public:
         return true;
     }
 
-    void shutdown() { if (screen == Screen::play || screen == Screen::pause) persist(); journal.flush(); }
+    bool shutdown() { return !finish(true); }
 
     void draw() {
         SDL_SetRenderDrawColor(renderer, 8, 14, 24, 255);
@@ -462,7 +497,14 @@ public:
             break;
         }
         }
-        if (journal.failed()) text("SAVE UNAVAILABLE", 346, 347, gold);
+        if (recovering) {
+            panel(30, 60, 420, 240);
+            text("SAVE FAILED", 240, 90, gold, 2, true);
+            const int original = choice;
+            choice = recoveryChoice;
+            menu(132, {"RETRY SAVE", "GO BACK", "EXIT WITHOUT SAVING"});
+            choice = original;
+        } else if (journal.failed()) text("SAVE UNAVAILABLE", 346, 347, gold);
     }
 };
 }
@@ -477,8 +519,8 @@ int main(int argc, char** argv) {
         SDL_SetRenderLogicalPresentation(renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
         SDL_SetRenderVSync(renderer, 1);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        const auto pref = SDL_GetPrefPath("Barrelwing", "Native");
-        check(pref, "Locate saves");
+        const auto pref = argc > 2 ? nullptr : SDL_GetPrefPath("Barrelwing", "Native");
+        check(argc > 2 || pref, "Locate saves");
         const Path saves = argc > 2 ? Path(argv[2]) : Path(std::u8string_view(reinterpret_cast<const char8_t*>(pref)));
         SDL_free(pref);
         const char* base = SDL_GetBasePath();
@@ -492,7 +534,7 @@ int main(int argc, char** argv) {
             while (running) {
                 SDL_Event event;
                 while (SDL_PollEvent(&event)) {
-                    if (event.type == SDL_EVENT_QUIT) running = false;
+                    if (event.type == SDL_EVENT_QUIT) { running = !game.shutdown(); break; }
                     game.handle(event);
                 }
                 const auto now = SDL_GetTicksNS();
@@ -504,7 +546,7 @@ int main(int argc, char** argv) {
                 if (running) { game.draw(); SDL_RenderPresent(renderer); }
                 if (const auto after = SDL_GetTicksNS(); running && next > after) SDL_DelayNS(next - after);
             }
-            game.shutdown();
+
         }
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
