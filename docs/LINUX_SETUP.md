@@ -43,7 +43,7 @@ The script uses host GNU nm (binutils 2.47) or ARM_NM, and accepts MGBA_CORE. Ke
 | Browser pilots | Acorn Trail and Barrel Bridge cleared without deaths or Continues. Two soak cycles, no runtime errors. Three Pip Brawls finished. A path change interrupted the following capture. A standalone Fenn easy match passed after relocation. |
 | Native | Release verifiers passed including interrupted journal recovery, protected future save, rapid profile writes, invalid path and retry. X11 software passed. Wayland software sanitizer reported a 128-byte leak with unresolved library frames. Investigate before claiming a clean sanitizer run. |
 | Original Sprint | 252412 bytes, SHA-256 13207f34bc4c84d70648f1d0bdba3cd78b8536262c2a918d73f85b52f708f57f. Different from the supplied baseline hash. Both replays matched. |
-| Updated Sprint | 253008 bytes, SHA-256 637df80182bb75df63880091fadcb378f06da404a098010814d5f2b5ed7bdaf4. Build 1e793cf used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
+| Updated Sprint | 253020 bytes, SHA-256 263dde1fbd7657e1369e64e961c17bbe4a6869eb3fe22be853835f1b7b548aaf. Build 283e9ad used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
 | Emulator | mGBA 0.10.5, Python -O. Title, Ready, pause, settled results, identical retry pixels, invalid code and BW1-000V8C, non-silent samples, SRAM reload, corruption, legacy load and sequence wrap. Replay mutation checks passed. |
 | Android | Debug APK assembled with OpenJDK 21, SDK 36 and Build Tools 35.0.0. No physical run. |
 | Tekko | No physical game acceptance yet. Backup in progress at handoff. No curation or installation authorized by this record. |
@@ -66,3 +66,5 @@ python3 "$TOOL" "$BACKUP" --extract "$EXACT_RELATIVE_PATH"
 ```
 
 Review generates by-system.json and review.jsonl in a new folder. Unknown systems are protected, and archives need dependency review. Extract checks image and source hashes, then stages the requested file in another new folder and records a SHA-256 digest. Include all companion paths as separate arguments. It leaves the media untouched. Review artwork, launcher metadata and dependencies before reinstalling. The inventory is specific to this FAT32 partition-one layout and must stay private.
+
+The current emulator run also exercises B from Ready after retry, after choosing either class and after a family challenge. It verifies unchanged SRAM each time. The final check stages the verified ROM, app icon and a separate XML entry under a new artifacts/tekko-* directory. The XML entry must be merged with the verified launcher list on an approved working card. Never overwrite a gamelist with that fragment.
