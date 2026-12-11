@@ -1,6 +1,23 @@
 # Tekko One testing
 
-## Installed game
+## Wired development on goodluckOS 0.1.0
+
+The stock boot configuration extracted privately from the factory image matched the [builder](https://codezombie.github.io/goodluckOS/download.html) entry for **GA36-MB A23 Esisla**. The stock Linux 3.4.39 configuration enables Sunxi OTG and the Android composite gadget. Board settings enable USB0, disable USB1 and set wifi_used to zero. The bundled MT7601U module targets a different kernel. These observations do not establish Wi-Fi hardware, Bluetooth, physical cable continuity or live peripheral mode.
+
+The owner approved replacing the original card after imaging. Both A23 panel archives passed the [0.1.0 release](https://github.com/CodeZombie/goodluckOS/releases/tag/0.1.0) SHA-256 checks. Private images use the builder layout, base MBR, original sectors 1 through 172031 and the release from sector 172032. Keep these images outside Git. Both variants passed ext4 and FAT checks. Panel 1 is the default first attempt. A dark or distorted display may require Panel 2. Avoid blind input or reflashing before checking serial output.
+
+The local launcher configuration retains system utilities and the Game Boy Advance archive. It omits the bundled Doom shortcut and unrelated game tabs. The 512 MiB HOME volume contains one ROM under `roms/gba` and its same-stem PNG under `roms/gba/icons`. The launcher invokes RetroArch with mGBA. No resize was requested. The old partitions are outside the new layout. This is not a secure erase of unallocated space.
+
+Panel 1 was written on 2026-12-11. The 1 GiB write flushed in 92.6 seconds. Direct read-back matched the full staged image, both partition boundaries passed, and an independent FAT file read matched the tested 254,352-byte ROM. The reader powered off successfully. Both factory copies remain separate. The laptop copy passed a fresh SHA-256 check before installation. Console boot and USB behavior are pending.
+
+### First boot and wired checks
+
+1. Disconnect the charger before boot. Use the speaker at low volume. Setup warns of headphone audio spikes. Complete goodluckOS Setup and check the display and buttons.
+2. Run `python3 scripts/watch-tekko-usb.py --seconds 90` on the laptop and connect a known data cable from OTG to the laptop. The release requests GA36MB serial and MTP. It can fall back to serial alone. Check for a ttyACM device and HOME in the file manager independently. Do not publish logs or device identifiers.
+3. Open Game Boy Advance in Puppy. Check Practice, a scored Classic run, Start + Select for normal application exit, then System → Power Off and a cold relaunch. FN + Up toggles the HUD. Record actual frame pacing and persistence. Never update an open game. Preserve SRAM, states and the previous ROM before copying a tested update. Reopen Puppy to refresh.
+4. This release's USB startup script configures serial and MTP. The newer upstream network selector, SSH, wired peer play and native deployment are unverified. The serial login console is for a trusted laptop. It provides no game link protocol. Two consoles both advertising peripherals need a host or an intermediary. Test host role and transport before designing a multiplayer session. Keep offline BW1 codes available.
+
+## Stock installation history
 
 The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale, Practice and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
 

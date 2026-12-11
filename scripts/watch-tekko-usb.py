@@ -27,8 +27,25 @@ def snapshot():
     return rows
 
 
+def describe_tekko():
+    """Check the expected 0.1.0 composite device, even if attached at startup."""
+    for device in USB.iterdir():
+        if read(device / 'product') != 'GA36MB' or read(device / 'manufacturer') != 'goodluckOS':
+            continue
+        print('goodluckOS GA36MB detected on port', device.name, flush=True)
+        for interface in sorted(USB.glob(device.name + ':*')):
+            kind = read(interface / 'bInterfaceClass')
+            if kind == '06':
+                print('Still-image interface advertised. Check MTP in the file manager.', flush=True)
+            for tty in interface.glob('tty/ttyACM*'):
+                print('Serial interface', '/dev/' + tty.name, flush=True)
+            for net in interface.glob('net/*'):
+                print('Network interface', net.name, flush=True)
+
+
 def watch(seconds):
     previous = snapshot()
+    describe_tekko()
     start = time.monotonic()
     seen = False
     print('Watching for USB changes. Connect the running console via OTG.', flush=True)
@@ -43,6 +60,8 @@ def watch(seconds):
             seen = True
             print('Changed' if key in previous else 'Connected', 'port', key[0],
                   'USB classes and drivers', interfaces, flush=True)
+        if now != previous:
+            describe_tekko()
         previous = now
     if not seen:
         print('No new USB interface observed. Cable and port role remain unverified.')

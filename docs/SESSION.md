@@ -2,7 +2,11 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
-## 2026-12-11 Linux and Tekko
+## 2026-12-11 Tekko USB development
+
+The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. First hardware checks are display, setup, launcher, USB enumeration and graceful exit. Do not assume support for SSH, wireless networking or direct peer play.
+
+## 2026-12-11 Linux and Tekko history
 
 Use the current checkout on `feat/tekko-linux-native`. The [physical checklist](TEKKO_ONE.md) covers the current install candidate. The verified ROM includes B to leave Ready. The card image identified EmuELEC and a default mGBA configuration. Both complete image files matched byte for byte. The owner waived a second source read and approved the original card and removal manifest. Cleanup, Sky Sprint installation, read-back and safe ejection are complete. The private reports remain outside the repository. First physical run reached play and restarted during an exit attempt. The [second installation](TEKKO_ONE.md) passed read-back. Next verify game visibility, input, audio, exit and cold-boot scores. Preserve the original backups and obtain separate approval for further changes.
 
