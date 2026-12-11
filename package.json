@@ -37,7 +37,7 @@
     "phaser": "4.2.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.0",
+    "@capacitor/cli": "^9.2.0",
     "@playwright/test": "^1.65.0",
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
