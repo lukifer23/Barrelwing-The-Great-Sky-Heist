@@ -17,7 +17,7 @@ npm run rom:gba
 
 The build writes the ROM, SHA-256 checksum and toolchain manifest under artifacts/handheld. The exporter writes the campaign catalog, geometry, semantic links, persistence IDs, ground and flight tuning, Sprint vectors, GBA sprite cells and audio to build/handheld/v1. The GBA runtime uses the exported Pip anchor and separate compatible background palette banks.
 
-Use the D-pad for class selection and the code editor. A confirms and flaps. Start pauses and resumes. B opens code entry from the title or goes back. Left and Right move the code cursor. Up and Down change the letter. A advances the cursor and submits the last letter. The course code appears on the Ready and Results screens.
+Use the D-pad for class selection and the code editor. A confirms and flaps. B on Ready returns to the title without recording a run. Start launches, pauses and resumes. B opens code entry from the title or goes back. Left and Right move the code cursor. Up and Down change the letter. A advances the cursor and submits the last letter. The course code appears on the Ready and Results screens.
 
 The ROM keeps ordinary bests by class and stores 12 recent seed-and-class bests. Two revisioned SRAM records with CRC32 preserve the previous completed write. Ordinary scores can migrate from a valid experimental v1 save. The earlier pooled Family Challenge fields lacked a reliable link to the seed that produced the best score.
 

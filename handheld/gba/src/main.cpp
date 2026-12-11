@@ -247,8 +247,8 @@ namespace
         write_text(current_class.label, -42);
         write_text(challenge_mode ? "FAMILY CHALLENGE" : "READY", -25);
         write_text(run_code(), -8);
-        write_text("A / START  TAP TO RISE", 12);
-        write_text("RELEASE TO FALL", 30);
+        write_text("A  FLAP   START  LAUNCH", 12);
+        write_text("B  BACK TO TITLE", 30);
     }
 
     void render_pause()
@@ -701,8 +701,21 @@ namespace
         }
     }
 
+    void return_to_title()
+    {
+        bn::music::stop();
+        hide_all_game_sprites();
+        current_state = state::title;
+        render_title();
+    }
+
     void handle_ready()
     {
+        if(bn::keypad::b_pressed())
+        {
+            return_to_title();
+            return;
+        }
         if(bn::keypad::a_pressed() || bn::keypad::start_pressed())
         {
             current_state = state::playing;
@@ -736,10 +749,7 @@ namespace
         }
         else if(bn::keypad::b_pressed())
         {
-            bn::music::stop();
-            current_state = state::title;
-            hide_all_game_sprites();
-            render_title();
+            return_to_title();
         }
     }
 
