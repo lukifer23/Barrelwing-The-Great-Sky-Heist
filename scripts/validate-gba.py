@@ -1,6 +1,7 @@
 """Exercise a ROM in the mGBA libretro core with real emulated button input."""
 
 import argparse
+import hashlib
 import ctypes as ct
 import json
 import re
@@ -338,7 +339,9 @@ def main():
         {'ruleset': 1, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
         {'ruleset': 1, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
-    result = {'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
+    rom_hash = hashlib.sha256(Path(config.rom).read_bytes()).hexdigest()
+    elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()
+    result = {'romSha256': rom_hash, 'elfSha256': elf_hash, 'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
               'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
               'wrappedSlotSelected': True}
     (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
