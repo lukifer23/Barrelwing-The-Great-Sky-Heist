@@ -21,3 +21,4 @@ playwright-report/
 *.jks
 .idea/
 .vscode/
+handheld/gba/generated/

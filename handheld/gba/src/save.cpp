@@ -6,24 +6,37 @@ namespace barrelwing
 {
     namespace
     {
-        constexpr uint32_t save_magic = 0x42575331; // BWS1
-        constexpr uint16_t save_version = 1;
-        constexpr int slot_size = 64;
+        constexpr uint32_t save_magic = 0x42575331;
+        constexpr int legacy_slot_size = 64;
+        constexpr int slot_base = legacy_slot_size * 2;
+        constexpr int slot_size = 128;
         constexpr int slot_count = 2;
 
-        struct slot_record
+        struct legacy_record
         {
             uint32_t magic;
             uint16_t version;
             uint16_t sequence;
             uint32_t classic_best;
             uint32_t gale_best;
-            uint32_t challenge_classic_best;
-            uint32_t challenge_gale_best;
-            uint32_t challenge_seed;
-            uint32_t challenge_class;
+            uint32_t ambiguous_challenge_fields[4];
             uint32_t checksum;
         };
+
+        struct slot_record
+        {
+            uint32_t magic = save_magic;
+            uint16_t version = 2;
+            uint16_t sequence = 0;
+            uint32_t classic_best = 0;
+            uint32_t gale_best = 0;
+            challenge_record challenges[challenge_record_count] = {};
+            uint32_t challenge_slot = 0;
+            uint32_t checksum = 0;
+        };
+
+        static_assert(sizeof(slot_record) <= slot_size);
+        static_assert(sizeof(legacy_record) == 36);
 
         uint32_t crc32(const uint8_t* data, int size)
         {
@@ -39,80 +52,100 @@ namespace barrelwing
             return ~crc;
         }
 
-        bool read_slot(int index, slot_record& record)
+        template<class Record>
+        uint32_t checksum(const Record& record)
         {
-            bn::sram::read_offset(record, index * slot_size);
-            if(record.magic != save_magic || record.version != save_version)
-            {
-                return false;
-            }
-            const int body_size = int(sizeof(slot_record)) - int(sizeof(uint32_t));
-            return crc32(reinterpret_cast<const uint8_t*>(&record), body_size) == record.checksum;
+            return crc32(reinterpret_cast<const uint8_t*>(&record), sizeof(record) - sizeof(record.checksum));
         }
 
-        void write_slot(int index, slot_record& record)
+        template<class Record>
+        int newest_slot(Record (&records)[slot_count], int base, int stride, int version)
         {
-            const int body_size = int(sizeof(slot_record)) - int(sizeof(uint32_t));
-            record.magic = save_magic;
-            record.version = save_version;
-            record.checksum = crc32(reinterpret_cast<const uint8_t*>(&record), body_size);
-            bn::sram::write_offset(record, index * slot_size);
+            int selected = -1;
+            for(int i = 0; i < slot_count; ++i)
+            {
+                Record& record = records[i];
+                bn::sram::read_offset(record, base + i * stride);
+                if(record.magic != save_magic || record.version != version || record.checksum != checksum(record))
+                {
+                    continue;
+                }
+                if(selected < 0 || uint16_t(record.sequence - records[selected].sequence) < 0x8000)
+                {
+                    selected = i;
+                }
+            }
+            return selected;
         }
+    }
+
+    uint32_t save_data::challenge_best(uint32_t seed, int sprint_class) const
+    {
+        const uint32_t key = (seed << 1 | uint32_t(sprint_class)) + 1;
+        for(const challenge_record& entry : challenges)
+        {
+            if(entry.key == key)
+            {
+                return entry.score;
+            }
+        }
+        return 0;
+    }
+
+    void save_data::record_challenge(uint32_t seed, int sprint_class, uint32_t score)
+    {
+        const uint32_t key = (seed << 1 | uint32_t(sprint_class)) + 1;
+        for(challenge_record& entry : challenges)
+        {
+            if(entry.key == key)
+            {
+                if(score > entry.score) entry.score = score;
+                return;
+            }
+        }
+        challenges[challenge_slot] = { key, score };
+        challenge_slot = (challenge_slot + 1) % challenge_record_count;
     }
 
     save_data load_save()
     {
         save_data result;
-        slot_record slots[slot_count] = {};
-        bool valid[slot_count] = { read_slot(0, slots[0]), read_slot(1, slots[1]) };
-        int selected = -1;
-        for(int i = 0; i < slot_count; ++i)
+        slot_record slots[slot_count];
+        const int selected = newest_slot(slots, slot_base, slot_size, 2);
+        if(selected >= 0)
         {
-            if(valid[i] && (selected < 0 || slots[i].sequence > slots[selected].sequence))
-            {
-                selected = i;
-            }
-        }
-        if(selected < 0)
-        {
+            const slot_record& record = slots[selected];
+            result.classic_best = record.classic_best;
+            result.gale_best = record.gale_best;
+            result.sequence = record.sequence;
+            result.challenge_slot = record.challenge_slot % challenge_record_count;
+            for(int i = 0; i < challenge_record_count; ++i) result.challenges[i] = record.challenges[i];
             return result;
         }
-        const slot_record& slot = slots[selected];
-        result.classic_best = slot.classic_best;
-        result.gale_best = slot.gale_best;
-        result.challenge_classic_best = slot.challenge_classic_best;
-        result.challenge_gale_best = slot.challenge_gale_best;
-        result.challenge_seed = slot.challenge_seed;
-        result.challenge_class = int(slot.challenge_class);
-        result.sequence = slot.sequence;
-        result.valid = true;
+
+        legacy_record legacy[slot_count] = {};
+        const int previous = newest_slot(legacy, 0, legacy_slot_size, 1);
+        if(previous >= 0)
+        {
+            result.classic_best = legacy[previous].classic_best;
+            result.gale_best = legacy[previous].gale_best;
+        }
         return result;
     }
 
     void commit_save(save_data& data)
     {
-        slot_record slots[slot_count] = {};
-        bool valid[slot_count] = { read_slot(0, slots[0]), read_slot(1, slots[1]) };
-        int target = 0;
-        uint16_t next_sequence = 1;
-        for(int i = 0; i < slot_count; ++i)
-        {
-            if(valid[i] && slots[i].sequence >= next_sequence)
-            {
-                next_sequence = uint16_t(slots[i].sequence + 1);
-                target = 1 - i;
-            }
-        }
-        slot_record record = {};
-        record.sequence = next_sequence;
+        slot_record slots[slot_count];
+        const int selected = newest_slot(slots, slot_base, slot_size, 2);
+        const int target = selected < 0 ? 0 : 1 - selected;
+        slot_record record;
+        record.sequence = selected < 0 ? 1 : uint16_t(slots[selected].sequence + 1);
         record.classic_best = data.classic_best;
         record.gale_best = data.gale_best;
-        record.challenge_classic_best = data.challenge_classic_best;
-        record.challenge_gale_best = data.challenge_gale_best;
-        record.challenge_seed = data.challenge_seed;
-        record.challenge_class = uint32_t(data.challenge_class);
-        write_slot(target, record);
-        data.sequence = next_sequence;
-        data.valid = true;
+        record.challenge_slot = data.challenge_slot;
+        for(int i = 0; i < challenge_record_count; ++i) record.challenges[i] = data.challenges[i];
+        record.checksum = checksum(record);
+        bn::sram::write_offset(record, slot_base + target * slot_size);
+        data.sequence = record.sequence;
     }
 }

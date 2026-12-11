@@ -21,7 +21,7 @@ function triangle(bytes: number): Buffer {
   const out = Buffer.alloc(bytes);
   for (let i = 0; i < bytes; i++) {
     const phase = (i % bytes) / bytes;
-    out[i] = 128 + Math.round((phase < 0.5 ? phase * 2 : 2 - phase * 2) * 100 - 100);
+    out[i] = Math.round((phase < 0.5 ? phase * 2 : 2 - phase * 2) * 200 - 100);
   }
   return out;
 }
@@ -77,6 +77,7 @@ export function buildSprintModule(): Buffer {
   const header = Buffer.alloc(20);
   header.write(TITLE.padEnd(20, ' '), 0, 'ascii');
   const sampleHeaders = samples.map((data, i) => sampleHeader(['square', 'triangle', 'noise'][i], data, i < 2));
+  while (sampleHeaders.length < 31) sampleHeaders.push(Buffer.alloc(30));
   const count = 2;
   const song = Buffer.alloc(2);
   song[0] = count;

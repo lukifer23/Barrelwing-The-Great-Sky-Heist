@@ -15,8 +15,31 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install and verify handheld audio converter
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          {
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+            ffmpeg -version
+            ffmpeg -hide_banner -demuxers > artifacts/ffmpeg-demuxers.txt
+            cat artifacts/ffmpeg-demuxers.txt
+            grep -w libopenmpt artifacts/ffmpeg-demuxers.txt
+          } 2>&1 | tee artifacts/ffmpeg-setup.log
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
+      - name: Check web and handheld export
+        shell: bash
+        run: npm run check 2>&1 | tee artifacts/web-check.log
+      - name: Preserve diagnostic output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-validation-logs
+          path: |
+            artifacts/ffmpeg-*.log
+            artifacts/ffmpeg-demuxers.txt
+            artifacts/web-check.log
   android:
     runs-on: ubuntu-latest
     steps:

@@ -150,12 +150,13 @@ export async function exportGbaSpriteSheet(
   targetWidth: number,
   targetHeight: number,
   feetSourceY?: number,
+  fit: 'inside' | 'cover' = 'inside',
 ): Promise<SpriteExport & { feetY?: number }> {
   const composites: sharp.OverlayOptions[] = [];
   let feetY: number | undefined;
   for (let i = 0; i < frames; i++) {
     const cell = await sharp(source).extract({ left: i * sourceFrameWidth, top: 0, width: sourceFrameWidth, height: sourceFrameHeight })
-      .ensureAlpha().resize({ width: targetWidth, height: targetHeight, fit: 'inside', kernel: 'nearest' })
+      .ensureAlpha().resize({ width: targetWidth, height: targetHeight, fit, kernel: 'nearest' })
       .png().toBuffer({ resolveWithObject: true });
     const left = i * targetWidth + Math.floor((targetWidth - cell.info.width) / 2);
     const top = targetHeight - cell.info.height;
@@ -194,11 +195,11 @@ export async function exportSingleImage(source: string, target: string): Promise
 
 export async function exportBackground(source: string, target: string): Promise<{ file: string; jsonFile: string; width: number; height: number; paletteColors: number }> {
   const raw = await sharp(source).resize(256, 256, { fit: 'cover', kernel: 'nearest' }).ensureAlpha().raw().toBuffer();
-  const image = quantize(raw, 256);
+  const image = quantize(raw, 16);
   const file = target + '.bmp';
   const jsonFile = target + '.json';
   writeBmp8(file, 256, 256, image);
-  fs.writeFileSync(jsonFile, JSON.stringify({ type: 'regular_bg', bpp_mode: 'bpp_8', colors_count: 256 }, null, 2) + '\n');
+  fs.writeFileSync(jsonFile, JSON.stringify({ type: 'regular_bg', bpp_mode: 'bpp_4', colors_count: 16 }, null, 2) + '\n');
   return { file, jsonFile, width: 256, height: 256, paletteColors: image.palette.length };
 }
 

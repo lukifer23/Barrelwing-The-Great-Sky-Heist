@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { LEVELS } from '../src/game/data/levels/index';
 import { objectIds } from '../src/game/data/objectIds';
@@ -11,12 +12,13 @@ import { FIGHT_STYLES } from '../src/game/data/brawl';
 import { SPRINT_CLASSES } from '../src/game/data/sprint';
 import { goldenCourse, SPRINT_CANONICAL, SPRINT_COURSE_VERSION } from '../src/game/data/sprint/course';
 import { FLIGHT, GAME_HEIGHT, PHYSICS } from '../src/game/config';
-import { contactSheet, exportBackground, exportSingleImage, exportSpriteSheet } from './handheld/image';
+import { contactSheet, exportBackground, exportGbaSingleCell, exportGbaSpriteSheet } from './handheld/image';
 import { buildSprintModule, sprintModuleInfo } from './handheld/mod';
 
 const CONTENT_VERSION = 'handheld-1';
-const SCHEMA_VERSION = 1;
-const IMPLEMENTED_OBJECT_TYPES = ['gate', 'acorn', 'terrain', 'spawn'] as const;
+const SCHEMA_VERSION = 2;
+// Sky Sprint is procedurally generated. It cannot run any authored campaign stage.
+const IMPLEMENTED_OBJECT_TYPES: readonly string[] = [];
 const ROM_SELECTION = 'handheld/gba/rom.json';
 const SPRINT_SFX = ['flap', 'coin', 'hurt', 'ui_confirm', 'defeat'] as const;
 
@@ -59,21 +61,38 @@ function world(tile: number, x: number, y: number): { x: number; y: number } {
 function exportedStage(level: typeof LEVELS[number], playable: boolean) {
   const ids = objectIds(level);
   const objects = level.objects.map((o, i) => {
-    const item: Record<string, unknown> = { ...o, id: ids[i], tile: { x: o.x, y: o.y }, world: world(level.tile, o.x, o.y) };
+    const { persistentId: _legacyOverride, ...authored } = o;
+    const item = {
+      ...authored, persistentId: ids[i],
+      linkId: o.t === 'gate' || o.t === 'switch' ? o.id : undefined,
+      tile: { x: o.x, y: o.y }, world: world(level.tile, o.x, o.y),
+      dimensions: 'w' in o || 'h' in o ? {
+        width: 'w' in o ? level.tile * o.w : undefined,
+        height: 'h' in o ? level.tile * o.h : undefined,
+      } : undefined,
+    };
     if (o.t === 'flight') {
-      item.gates = o.gates.map(gate => ({
-        ...gate, worldAt: world(level.tile, o.x + gate.at, o.y + gate.gap),
-        worldGapTop: world(level.tile, o.x + gate.at, o.y + gate.gap - gate.size / 2),
-      }));
+      return {
+        ...item, gates: o.gates.map(gate => ({
+          ...gate, worldAt: world(level.tile, o.x + gate.at, o.y + gate.gap),
+          worldGapTop: world(level.tile, o.x + gate.at, o.y + gate.gap - gate.size / 2),
+          worldGapHeight: gate.size * level.tile,
+        })),
+      };
     }
     return item;
   });
-  const unsupportedRequired = [...new Set(level.objects.map(o => o.t).filter(t => !IMPLEMENTED_OBJECT_TYPES.includes(t as never)))];
+  const unsupportedRequired = [...new Set(level.objects.map(o => o.t).filter(t => !IMPLEMENTED_OBJECT_TYPES.includes(t)))];
   if (playable && unsupportedRequired.length) {
     throw new Error(`stage ${level.id} ${level.name} is selected as playable but requires unsupported objects: ${unsupportedRequired.join(', ')}`);
   }
   return {
     recordId: level.id,
+    kind: level.kind,
+    displayOrder: level.order,
+    prerequisites: level.prerequisites,
+    finale: level.finale,
+    unlocksSprint: level.unlocksSprint,
     name: level.name,
     subtitle: level.subtitle,
     world: level.world,
@@ -83,8 +102,8 @@ function exportedStage(level: typeof LEVELS[number], playable: boolean) {
     heightTiles: level.height,
     dimensions: { width: level.width * level.tile, height: level.height * level.tile },
     spawn: { tile: level.spawn, world: world(level.tile, level.spawn.x, level.spawn.y) },
-    checkpoints: level.objects.filter(o => o.t === 'checkpoint').map(o => ({ tile: { x: o.x, y: o.y }, world: world(level.tile, o.x, o.y) })),
-    exit: level.objects.filter(o => o.t === 'exit' || o.t === 'goalZone').map(o => ({ type: o.t, tile: { x: o.x, y: o.y }, world: world(level.tile, o.x, o.y) })),
+    checkpoints: objects.filter(o => o.t === 'checkpoint'),
+    exit: objects.filter(o => o.t === 'exit' || o.t === 'goalZone'),
     terrain: level.terrain.map(rect => ({ ...rect, world: world(level.tile, rect.x, rect.y), dimensions: { width: rect.w * level.tile, height: rect.h * level.tile } })),
     objects,
     parTimeSeconds: level.parTime,
@@ -93,13 +112,14 @@ function exportedStage(level: typeof LEVELS[number], playable: boolean) {
     hasBoss: !!level.hasBoss,
     bossPhase: level.bossPhase ?? 1,
     intro: level.intro,
+    delivery: level.delivery,
     playable,
     unsupportedRequired,
   };
 }
 
 function objectIdReport(stage: ReturnType<typeof exportedStage>) {
-  const ids = stage.objects.map(o => o.id as number);
+  const ids = stage.objects.map(o => o.persistentId);
   return { stageId: stage.recordId, count: ids.length, unique: new Set(ids).size, ids };
 }
 
@@ -113,22 +133,37 @@ function readPlayableStages(options: ExportOptions): number[] {
 async function writeAssets(outDir: string, assetRoot: string) {
   const files: ExportedFile[] = [];
   const assetDir = path.join(outDir, 'assets');
-  const register = (file: string) => { files.push({ path: path.relative(outDir, file), sha256: sha256File(file), bytes: fs.statSync(file).size }); };
+  const relative = (file: string) => path.relative(outDir, file).split(path.sep).join('/');
+  const register = (file: string) => { files.push({ path: relative(file), sha256: sha256File(file), bytes: fs.statSync(file).size }); };
   const root = (relative: string) => requireFile(path.join(assetRoot, relative), 'asset export');
 
   const pip = SHEETS.find(s => s.key === 'pip')!;
   const acorn = SHEETS.find(s => s.key === 'acorn')!;
   const spriteDefs = [
-    { key: 'pip', def: pip, anchor: { originX: 0.5, originY: 35 / 45, body: { width: 14, height: 24, offsetX: 20, offsetY: 11 }, feetY: 35 } },
-    { key: 'acorn', def: acorn, anchor: { originX: 0.5, originY: 0.5 } },
+    { key: 'pip', def: pip, size: 32, sourceFeet: 35, body: { width: 14, height: 24, offsetX: 20, offsetY: 11 } },
+    { key: 'acorn', def: acorn, size: 16, sourceFeet: undefined, body: undefined },
   ];
   const sprites: Record<string, unknown> = {};
-  for (const { key, def, anchor } of spriteDefs) {
+  for (const { key, def, size, sourceFeet, body } of spriteDefs) {
     const source = root(def.path);
-    const exported = await exportSpriteSheet(source, path.join(assetDir, 'sprites', key), def.frameWidth, def.frameHeight, def.frames, { bpp: 4, maxColors: 16 });
+    const exported = await exportGbaSpriteSheet(source, path.join(assetDir, 'sprites', key), def.frameWidth, def.frameHeight, def.frames, size, size, sourceFeet);
     register(exported.file); register(exported.jsonFile);
+    if (key === 'pip') {
+      const header = path.join(outDir, 'barrelwing_assets.hpp');
+      fs.writeFileSync(header, [
+        '#pragma once',
+        'namespace barrelwing::assets {',
+        `    constexpr int pip_feet_from_center = ${exported.feetY! - size / 2};`,
+        '}',
+        '',
+      ].join('\n'));
+      register(header);
+    }
     sprites[key] = {
-      ...exported, source: def.path, anchor,
+      ...exported, file: relative(exported.file), jsonFile: relative(exported.jsonFile), source: def.path,
+      sourceFrameSize: { width: def.frameWidth, height: def.frameHeight },
+      anchor: { x: size / 2, y: exported.feetY ?? size / 2 }, sourceCollision: body,
+      frameRects: Array.from({ length: def.frames }, (_, i) => ({ x: i * size, y: 0, width: size, height: size })),
       animations: ANIMS.filter(a => a.sheet === key).map(a => ({ key: a.key, start: a.start, end: a.end, frameRate: a.frameRate, repeat: a.repeat })),
     };
   }
@@ -136,9 +171,15 @@ async function writeAssets(outDir: string, assetRoot: string) {
   const singleKeys = ['ui_heart', 'ui_wing', 'storm_fill', 'storm_top'] as const;
   for (const key of singleKeys) {
     const source = root(IMAGES[key]);
-    const exported = await exportSingleImage(source, path.join(assetDir, 'sprites', key));
+    const { width, height } = await sharp(source).metadata();
+    const target = path.join(assetDir, 'sprites', key);
+    const exported = key === 'storm_fill'
+      ? await exportGbaSpriteSheet(source, target, width, height, 1, 32, 64, undefined, 'cover')
+      : await exportGbaSingleCell(source, target, width, height, 16, 16);
     register(exported.file); register(exported.jsonFile);
-    sprites[key] = { ...exported, source: IMAGES[key] };
+    sprites[key] = { ...exported, file: relative(exported.file), jsonFile: relative(exported.jsonFile), source: IMAGES[key],
+      sourceFrameSize: { width, height }, anchor: { x: exported.width / 2, y: exported.height / 2 },
+      frameRects: [{ x: 0, y: 0, width: exported.width, height: exported.height }] };
   }
 
   const backgrounds: Record<string, unknown> = {};
@@ -146,7 +187,7 @@ async function writeAssets(outDir: string, assetRoot: string) {
     const source = root(IMAGES[key]);
     const exported = await exportBackground(source, path.join(assetDir, 'bg', key));
     register(exported.file); register(exported.jsonFile);
-    backgrounds[key] = { ...exported, source: IMAGES[key] };
+    backgrounds[key] = { ...exported, file: relative(exported.file), jsonFile: relative(exported.jsonFile), source: IMAGES[key] };
   }
 
   const audio: Record<string, unknown> = {};
@@ -154,19 +195,20 @@ async function writeAssets(outDir: string, assetRoot: string) {
     const source = root(SFX[key]);
     const output = path.join(assetDir, 'audio', `${key}.wav`);
     fs.mkdirSync(path.dirname(output), { recursive: true });
-    try {
-      execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', source, '-map_metadata', '-1', '-ac', '1', '-ar', '22050', '-c:a', 'pcm_u8', output]);
-    } catch {
-      throw new Error(`audio export failed for ${source}; ffmpeg is required for committed MP3 cues`);
-    }
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', source, '-map_metadata', '-1', '-ac', '1', '-ar', '22050', '-c:a', 'pcm_u8', output], { stdio: ['ignore', 'inherit', 'inherit'] });
     register(output);
-    audio[key] = { source: SFX[key], file: path.relative(outDir, output), format: 'pcm_u8', sampleRate: 22050, channels: 1 };
+    audio[key] = { source: SFX[key], file: relative(output), format: 'pcm_u8', sampleRate: 22050, channels: 1 };
   }
   const musicFile = path.join(assetDir, 'audio', 'sprint_loop.mod');
   fs.mkdirSync(path.dirname(musicFile), { recursive: true });
   fs.writeFileSync(musicFile, buildSprintModule());
+  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-f', 'libopenmpt', '-i', musicFile, '-map', '0:a:0', '-f', 'null', '-'], { stdio: ['ignore', 'inherit', 'inherit'] });
   register(musicFile);
-  audio.sprintLoop = { ...sprintModuleInfo(), file: path.relative(outDir, musicFile), license: 'Original composition generated by scripts/handheld/mod.ts' };
+  audio.sprintLoop = { ...sprintModuleInfo(), file: relative(musicFile), license: 'Original composition generated by scripts/handheld/mod.ts' };
+
+  const assetMetadata = path.join(assetDir, 'index.json');
+  fs.writeFileSync(assetMetadata, canonicalJson({ sprites, backgrounds, audio }));
+  register(assetMetadata);
 
   await contactSheet([
     { label: 'Pip idle', source: root(pip.path), frame: { x: 0, y: 0, w: pip.frameWidth, h: pip.frameHeight } },
@@ -188,6 +230,7 @@ export async function exportHandheld(options: ExportOptions = {}): Promise<{ out
   fs.mkdirSync(outDir, { recursive: true });
 
   const playableStages = readPlayableStages(options);
+  for (const id of playableStages) if (!LEVELS.some(level => level.id === id)) throw new Error(`unknown playable stage: ${id}`);
   const stages = LEVELS.map(level => exportedStage(level, playableStages.includes(level.id)));
   const idReports = stages.map(objectIdReport);
   const dataDir = path.join(outDir, 'data');
@@ -200,7 +243,7 @@ export async function exportHandheld(options: ExportOptions = {}): Promise<{ out
     version: SPRINT_COURSE_VERSION,
     canonical: { ...SPRINT_CANONICAL, scaleToGba: 0.5, gbaWidth: 240, gbaHeight: 160, playfieldTop: 25, playfieldHeight: 135 },
     classes: SPRINT_CLASSES,
-    physics: { ...PHYSICS, ...FLIGHT },
+    physics: { ground: PHYSICS, flight: FLIGHT },
     course: { minY: 50, maxY: GAME_HEIGHT - 34, gateWidth: 34, gateSpacingBase: 1.5, gateSpacingMin: 1.05 },
     golden: {
       seed: 0x12345678,
@@ -214,9 +257,9 @@ export async function exportHandheld(options: ExportOptions = {}): Promise<{ out
 
   const assets = await writeAssets(outDir, assetRoot);
   const files: ExportedFile[] = [
-    { path: path.relative(outDir, stageFile), sha256: sha256File(stageFile), bytes: fs.statSync(stageFile).size },
-    { path: path.relative(outDir, sprintFile), sha256: sha256File(sprintFile), bytes: fs.statSync(sprintFile).size },
-    { path: path.relative(outDir, characterFile), sha256: sha256File(characterFile), bytes: fs.statSync(characterFile).size },
+    { path: 'data/stages.json', sha256: sha256File(stageFile), bytes: fs.statSync(stageFile).size },
+    { path: 'data/sprint.json', sha256: sha256File(sprintFile), bytes: fs.statSync(sprintFile).size },
+    { path: 'data/characters.json', sha256: sha256File(characterFile), bytes: fs.statSync(characterFile).size },
     ...assets.files,
   ].sort((a, b) => a.path.localeCompare(b.path));
 
@@ -248,7 +291,8 @@ export async function exportHandheld(options: ExportOptions = {}): Promise<{ out
     implementedObjectTypes: IMPLEMENTED_OBJECT_TYPES,
     playableStages,
     stageCount: stages.length,
-    stageFile: path.relative(outDir, stageFile),
+    stageFile: 'data/stages.json',
+    assetIndex: 'assets/index.json',
     contentHash,
     font: { family: 'Butano common_variable_8x16', license: 'Butano 21.10.1 (zlib)', note: 'Built-in bitmap font; no browser WOFF2 enters the ROM runtime.' },
     licenses: { credits: 'CREDITS.md', notices: 'licenses/' },
@@ -282,6 +326,6 @@ async function main(): Promise<void> {
   console.log(`deterministic export verified: ${aHashes.size} files, content ${aManifest.contentHash}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => { console.error(error instanceof Error ? error.stack ?? error.message : error); process.exitCode = 1; });
 }

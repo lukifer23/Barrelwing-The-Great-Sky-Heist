@@ -1,0 +1,305 @@
+"""Exercise a ROM in the mGBA libretro core with real emulated button input."""
+
+import argparse
+import ctypes as ct
+import json
+import re
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+
+
+class GameInfo(ct.Structure):
+    _fields_ = [('path', ct.c_char_p), ('data', ct.c_void_p), ('size', ct.c_size_t), ('meta', ct.c_char_p)]
+
+
+class Memory(ct.Structure):
+    _fields_ = [('flags', ct.c_uint64), ('ptr', ct.c_void_p)] + [
+        (field, ct.c_size_t) for field in ('offset', 'start', 'select', 'disconnect', 'length')
+    ] + [('address_space', ct.c_char_p)]
+
+
+class MemoryMap(ct.Structure):
+    _fields_ = [('descriptors', ct.POINTER(Memory)), ('count', ct.c_uint)]
+
+
+def symbols(nm, elf):
+    lines = subprocess.check_output([nm, '-nC', elf], text=True)
+    return {name: int(address, 16) for address, name in
+            re.findall(r'^([0-9a-f]+) [bBdD] \(anonymous namespace\)::(\w+)$', lines, re.M)}
+
+
+class Emulator:
+    def __init__(self, core, rom, labels):
+        self.core = ct.CDLL(core)
+        self.labels = labels
+        self.keys = set()
+        self.video = None
+        self.samples = 0
+        self.maps = {}
+        self.pixel_format = 0
+        self.callbacks = []
+
+        def register(name, result, *params):
+            def connect(fn):
+                wrapped = ct.CFUNCTYPE(result, *params)(fn)
+                self.callbacks.append(wrapped)
+                setter = getattr(self.core, 'retro_set_' + name)
+                setter.argtypes = [type(wrapped)]
+                setter(wrapped)
+                return fn
+            return connect
+
+        @register('environment', ct.c_bool, ct.c_uint, ct.c_void_p)
+        def environment(command, ptr):
+            code = command & 0xffff
+            if code == 10:
+                self.pixel_format = ct.c_int.from_address(ptr).value
+                return self.pixel_format in (0, 1, 2)
+            if code == 36:
+                memory = MemoryMap.from_address(ptr)
+                for i in range(memory.count):
+                    region = memory.descriptors[i]
+                    if region.ptr and region.length:
+                        self.maps[region.start] = (region.ptr + region.offset, region.length)
+                return True
+            return code in (18, 16, 37)
+
+        @register('video_refresh', None, ct.c_void_p, ct.c_uint, ct.c_uint, ct.c_size_t)
+        def video(ptr, width, height, stride):
+            if ptr:
+                self.video = (ct.string_at(ptr, height * stride), width, height, stride)
+
+        @register('audio_sample', None, ct.c_int16, ct.c_int16)
+        def audio(left, right):
+            self.samples += int(left != 0 or right != 0)
+
+        @register('audio_sample_batch', ct.c_size_t, ct.POINTER(ct.c_int16), ct.c_size_t)
+        def audio_batch(ptr, frames):
+            if any(ct.string_at(ptr, frames * 4)):
+                self.samples += frames
+            return frames
+
+        @register('input_poll', None)
+        def poll():
+            pass
+
+        @register('input_state', ct.c_int16, ct.c_uint, ct.c_uint, ct.c_uint, ct.c_uint)
+        def input_state(port, device, index, button):
+            return int(button in self.keys)
+
+        self.core.retro_init()
+        self.rom = Path(rom).read_bytes()
+        self.buffer = ct.create_string_buffer(self.rom)
+        self.game = GameInfo(str(rom).encode(), ct.cast(self.buffer, ct.c_void_p), len(self.rom), None)
+        self.core.retro_load_game.argtypes = [ct.POINTER(GameInfo)]
+        self.core.retro_load_game.restype = ct.c_bool
+        assert self.core.retro_load_game(ct.byref(self.game))
+        self.core.retro_get_memory_data.restype = ct.c_void_p
+        self.core.retro_get_memory_size.restype = ct.c_size_t
+
+    def run(self, frames=1, *keys):
+        self.keys = set(keys)
+        for _ in range(frames):
+            self.core.retro_run()
+
+    def tap(self, *keys):
+        self.run(2, *keys)
+        self.run(2)
+
+    def address(self, address, size):
+        for start, (ptr, length) in self.maps.items():
+            if start <= address and address + size <= start + length:
+                return ptr + address - start
+        raise ValueError(f'{address:x} outside memory map {list(self.maps)}')
+
+    def number(self, label):
+        return ct.c_int32.from_address(self.address(self.labels[label], 4)).value
+
+    def save(self):
+        return ct.string_at(self.core.retro_get_memory_data(0), self.core.retro_get_memory_size(0))
+
+    def power_cycle(self, save):
+        self.core.retro_unload_game()
+        assert self.core.retro_load_game(ct.byref(self.game))
+        ct.memmove(self.core.retro_get_memory_data(0), save, len(save))
+        self.run(100)
+
+    def screenshot(self, path):
+        source, width, height, stride = self.video
+        output = bytearray()
+        for y in range(height):
+            row = source[y * stride:(y + 1) * stride]
+            for x in range(width):
+                if self.pixel_format == 1:
+                    blue, green, red, _ = row[x * 4:x * 4 + 4]
+                else:
+                    value, = struct.unpack_from('<H', row, x * 2)
+                    green_bits = 6 if self.pixel_format == 2 else 5
+                    red = ((value >> (5 + green_bits)) & 31) * 255 // 31
+                    green = ((value >> 5) & ((1 << green_bits) - 1)) * 255 // ((1 << green_bits) - 1)
+                    blue = (value & 31) * 255 // 31
+                output.extend((red, green, blue))
+        path.write_bytes(f'P6\n{width} {height}\n255\n'.encode() + output)
+        return len(set(zip(output[0::3], output[1::3], output[2::3])))
+
+    def gate_list(self):
+        count = self.number('gate_count')
+        assert 0 <= count <= 8
+        start = self.labels['gates']
+        data = ct.string_at(self.address(start, count * 32), count * 32)
+        return [(x / 4096, gap, size, bool(coins)) for x, gap, size, coins in
+                struct.iter_unpack('<iiiB19x', data)]
+
+    def capture(self, trace):
+        tick = self.number('frame_counter')
+        if not tick or (trace and trace[-1]['tick'] == tick):
+            return
+        assert tick == len(trace) + 1, (tick, len(trace))
+        elapsed = self.number('elapsed_ms')
+        trace.append({'tick': tick, 'flap': elapsed == self.number('last_flap_ms'),
+                      **{key: self.number(label) for key, label in (
+                          ('rawY', 'player_y'), ('rawVelocity', 'player_velocity'), ('rawDistance', 'distance'),
+                          ('score', 'score'), ('acornScore', 'acorn_score'), ('hearts', 'hearts'), ('passes', 'passed_count'))}})
+
+    def advance(self, trace, *keys):
+        self.run(1, *keys)
+        self.capture(trace)
+
+
+A, B, START, UP, DOWN, LEFT, RIGHT = 8, 0, 3, 4, 5, 6, 7
+TITLE, CODE, READY, PLAY, PAUSE, OVER = range(6)
+
+
+def course_code(seed, category):
+    alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+    crc = 255
+    for byte in [1, category, seed >> 16, seed >> 8 & 255, seed & 255]:
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ (7 if crc & 128 else 0)) & 255
+    bits = (seed << 10) | (category << 8) | crc
+    return ''.join(alphabet[(bits >> shift) & 31] for shift in (25, 20, 15, 10, 5, 0))
+
+
+def pilot(game, trace, limit):
+    for frame in range(limit):
+        if game.number('current_state') != PLAY:
+            break
+        y = game.number('player_y') / 4096
+        speed_y = game.number('player_velocity') / 4096
+        elapsed = game.number('elapsed_ms')
+        gates = game.gate_list()
+        prediction = next((gate for gate in gates if gate[0] > 88), None)
+        target = 143 if prediction is None else prediction[1] + 9
+        remaining = elapsed - game.number('last_flap_ms')
+        tap = remaining >= 150 and y + max(0, speed_y) * 0.12 > target + 4
+        game.advance(trace, *([A] if tap and A not in game.keys else []))
+        if game.number('passed_count') >= 33:
+            break
+    return {'passed': game.number('passed_count'), 'frames': frame + 1, 'acornPoints': game.number('acorn_score'),
+            'heartsRemaining': game.number('hearts'), 'state': game.number('current_state')}
+
+
+def main():
+    args = argparse.ArgumentParser()
+    for name in ('core', 'rom', 'elf', 'nm', 'out'):
+        args.add_argument(f'--{name}', required=True)
+    config = args.parse_args()
+    out = Path(config.out)
+    out.mkdir(parents=True, exist_ok=True)
+    game = Emulator(config.core, config.rom, symbols(config.nm, config.elf))
+    state = lambda: game.number('current_state')
+    game.run(160)
+    assert state() == TITLE
+    pixels = game.screenshot(out / 'title.ppm')
+    assert pixels > 20, f'Title had only {pixels} colors'
+    game.tap(A)
+    assert state() == READY
+    seed = game.number('run_seed')
+    assert 0 < seed < 1 << 20
+    game.screenshot(out / 'ready.ppm')
+    classic_trace = []
+    for keys in [(A,), (A,), (), ()]:
+        game.advance(classic_trace, *keys)
+    assert state() == PLAY
+    for _ in range(180):
+        game.advance(classic_trace)
+    game.screenshot(out / 'classic.ppm')
+    for keys in [(START,), (START,), (), ()]:
+        game.advance(classic_trace, *keys)
+    assert state() == PAUSE
+    ticks = game.number('elapsed_ms')
+    game.run(60)
+    assert game.number('elapsed_ms') == ticks
+    for keys in [(START,), (START,), (), ()]:
+        game.advance(classic_trace, *keys)
+    assert state() == PLAY
+    classic = pilot(game, classic_trace, 4100)
+    assert classic['passed'] >= 30 and classic['acornPoints'] > 0
+    for _ in range(2700):
+        if state() != PLAY:
+            break
+        game.advance(classic_trace)
+    assert state() == OVER
+    assert game.samples > 0
+    game.screenshot(out / 'results.ppm')
+    score = game.number('score')
+    sram = game.save()
+    assert struct.unpack_from('<IHHI', sram, 128)[3] == score and score > 0
+    game.tap(A)
+    assert state() == READY and game.number('run_seed') == seed
+    game.power_cycle(sram)
+    assert state() == TITLE and game.save() == sram
+    assert game.number('saved') == score
+    wrap = bytearray(sram)
+    record_size = 120
+    template = sram[128:128 + record_size]
+    for offset, sequence, best in [(128, 0xffff, score), (256, 0, score + 50)]:
+        record = bytearray(template)
+        struct.pack_into('<HI', record, 6, sequence, best)
+        struct.pack_into('<I', record, record_size - 4, zlib.crc32(record[:-4]))
+        wrap[offset:offset + record_size] = record
+    game.power_cycle(bytes(wrap))
+    assert state() == TITLE and game.number('saved') == score + 50
+    game.power_cycle(sram)
+    game.tap(B)
+    assert state() == CODE
+    challenge_seed = 27
+    code = course_code(challenge_seed, 1)
+    alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+    for char in code:
+        offset = alphabet.index(char)
+        for _ in range(min(offset, 32 - offset)):
+            game.tap(UP if offset <= 16 else DOWN)
+        game.tap(A)
+    if state() != READY:
+        game.screenshot(out / 'code-failure.ppm')
+        entered = ct.string_at(game.address(game.labels['code_chars'], 6), 6)
+        raise AssertionError(f'Code {code} entered as {entered!r}, at character {game.number("code_cursor")}')
+    assert game.number('class_index') == 1 and game.number('run_seed') == challenge_seed
+    gale_trace = []
+    for keys in [(A,), (A,), (), ()]:
+        game.advance(gale_trace, *keys)
+    gale = pilot(game, gale_trace, 4100)
+    assert gale['passed'] >= 30 and gale['acornPoints'] > 0
+    game.screenshot(out / 'gale.ppm')
+    for _ in range(1000):
+        if state() != PLAY:
+            break
+        game.advance(gale_trace)
+    assert state() == OVER and game.number('hearts') == 0
+    (out / 'replay.json').write_text(json.dumps([
+        {'category': 'classic', 'seed': seed, 'trace': classic_trace},
+        {'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
+    ]) + '\n')
+    result = {'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
+              'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
+              'wrappedSlotSelected': True}
+    (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()

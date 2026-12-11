@@ -5,16 +5,24 @@
 
 namespace barrelwing
 {
+    constexpr int challenge_record_count = 12;
+
+    struct challenge_record
+    {
+        uint32_t key = 0;
+        uint32_t score = 0;
+    };
+
     struct save_data
     {
         uint32_t classic_best = 0;
         uint32_t gale_best = 0;
-        uint32_t challenge_classic_best = 0;
-        uint32_t challenge_gale_best = 0;
-        uint32_t challenge_seed = 0;
-        int challenge_class = 0;
+        challenge_record challenges[challenge_record_count] = {};
+        uint32_t challenge_slot = 0;
         uint16_t sequence = 0;
-        bool valid = false;
+
+        [[nodiscard]] uint32_t challenge_best(uint32_t seed, int sprint_class) const;
+        void record_challenge(uint32_t seed, int sprint_class, uint32_t score);
     };
 
     save_data load_save();

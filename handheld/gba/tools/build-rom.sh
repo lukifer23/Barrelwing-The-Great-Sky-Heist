@@ -18,7 +18,8 @@ cd "$ROOT"
 npm run export:handheld
 
 rm -rf "$GBA_DIR/graphics" "$GBA_DIR/audio"
-mkdir -p "$GBA_DIR/graphics" "$GBA_DIR/audio"
+mkdir -p "$GBA_DIR/graphics" "$GBA_DIR/audio" "$GBA_DIR/generated"
+cp "$ROOT/build/handheld/v1/barrelwing_assets.hpp" "$GBA_DIR/generated/"
 cp "$ROOT"/build/handheld/v1/assets/sprites/pip.{bmp,json} "$GBA_DIR/graphics/"
 cp "$ROOT"/build/handheld/v1/assets/sprites/acorn.{bmp,json} "$GBA_DIR/graphics/"
 cp "$ROOT"/build/handheld/v1/assets/sprites/storm_fill.{bmp,json} "$GBA_DIR/graphics/"

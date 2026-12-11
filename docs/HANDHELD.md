@@ -1,85 +1,65 @@
-# Handheld / GBA edition
+# Barrelwing handheld builds
 
-Barrelwing Sky Sprint is the first Game Boy Advance release. It is a separate Butano C++ runtime fed by the deterministic exporter in `scripts/export-handheld.ts`. The web game remains the reference for flap feel, gravity, camera lead and collision forgiveness.
+## GBA Sky Sprint edition
 
-## Current status
+The GBA ROM contains Classic and Gale Sky Sprint. The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
 
-- Exporter: working and deterministic from a clean checkout without `_assets_src/`.
-- GBA toolchain: proven. Butano 21.10.1 builds its official `keypad` example with devkitARM GCC 16.1.0.
-- GBA project: title, class select, challenge code entry, fixed-tick sprint simulation, gates, acorns, hearts, HUD, pause, results, retry and SRAM save code are written.
-- ROM: **not yet built**. The remaining blocker is GBA sprite packing: Butano requires sprite sheets with valid dimensions and widths divisible by 8, while the exporter currently emits browser-sized frames (Pip 57x45, acorn 20x20, heart 12x12, storm fill 128x16). GBA-specific `exportGbaSpriteSheet` and `exportGbaSingleCell` helpers exist but are not yet wired into `writeAssets`.
-- No mGBA run, screenshot or save-reload acceptance has been recorded. No Tekko hardware has been tested.
+Build with Node 22 or newer, FFmpeg with the libopenmpt demuxer, Butano 21.10.1 and devkitARM GCC 16.1.0. Use an installed devkitARM toolchain or Docker or Podman with the pinned image.
 
-## Pinned toolchain
-
-- Butano `21.10.1` — https://github.com/GValiente/butano/releases/tag/21.10.1
-- devkitARM container `docker.io/devkitpro/devkitarm:20260610` (devkitARM GCC 16.1.0, GBA libraries and Maxmod tools)
-- mGBA 0.10.5 for emulator checks
-- Node 22 for the exporter and asset preparation
-
-The Apple Silicon path uses a user-local container because the system-wide devkitPro installer requires an administrator install. It is reproducible without changing `/opt`:
-
-```sh
-brew install podman
-podman machine init --cpus 4 --memory 4096 --disk-size 20
-podman machine start
-podman pull docker.io/devkitpro/devkitarm:20260610
-
-# Butano release checkout, outside the repository:
-git clone --branch 21.10.1 --depth 1 \
-  https://github.com/GValiente/butano.git \
-  "$HOME/.local/butano/butano-21.10.1"
-
-export PATH="/opt/homebrew/opt/node@22/bin:$PATH"
+~~~sh
 npm ci
+ffmpeg -hide_banner -demuxers | grep -w libopenmpt
+git clone --branch 21.10.1 --depth 1 https://github.com/GValiente/butano.git "$HOME/.local/butano/butano-21.10.1"
+docker pull docker.io/devkitpro/devkitarm:20260610
+npm run export:handheld:verify
 npm run rom:gba
-```
+~~~
 
-On Linux with a native devkitARM installation, the same command uses `arm-none-eabi-g++` when `DEVKITARM` is set. The official Butano `keypad` example was built first and produced a 135 KB `keypad.gba`, confirming the toolchain independently of this project.
+The build writes the ROM, SHA-256 checksum and toolchain manifest under artifacts/handheld. The exporter writes the campaign catalog, geometry, semantic links, persistence IDs, ground and flight tuning, Sprint vectors, GBA sprite cells and audio to build/handheld/v1. The GBA runtime uses the exported Pip anchor and separate compatible background palette banks.
 
-## Commands
+Use the D-pad for class selection and the code editor. A confirms and flaps. Start pauses and resumes. B opens code entry from the title or goes back. Left and Right move the code cursor. Up and Down change the letter. A advances the cursor and submits the last letter. The course code appears on the Ready and Results screens.
 
-```sh
-npm run export:handheld          # build/handheld/v1
-npm run export:handheld:verify   # two exports, byte-for-byte comparison
-npm run test:handheld            # deterministic/stability/clean-clone coverage
-npm run rom:gba                  # export, copy assets, compile the ROM
-```
+The ROM keeps ordinary bests by class and stores 12 recent seed-and-class bests. Two revisioned SRAM records with CRC32 preserve the previous completed write. Ordinary scores can migrate from a valid experimental v1 save. The earlier pooled Family Challenge fields lacked a reliable link to the seed that produced the best score.
 
-ROM output when complete: `artifacts/handheld/barrelwing-sky-sprint.gba` plus its SHA-256 and `barrelwing-sky-sprint.toolchain.json`.
+### Emulator and replay
 
-## Controls
+Build the mGBA 0.10.5 libretro core and keep the matching unstripped ELF from handheld/gba. Run the emulator acceptance against the exact packaged ROM.
 
-- D-pad: menus, class select, challenge-code cursor and letter changes.
-- A: confirm, jump/flap.
-- B: back, open Family Challenge from the title.
-- Start: pause/resume in play.
-- In the challenge code, Up/Down changes the current letter, Left/Right moves the cursor, A confirms and B goes back.
+~~~sh
+python3 scripts/validate-gba.py \
+  --core /path/to/mgba_libretro.so \
+  --rom artifacts/handheld/barrelwing-sky-sprint.gba \
+  --elf handheld/gba/barrelwing-sky-sprint.elf \
+  --nm "$DEVKITARM/bin/arm-none-eabi-nm" \
+  --out artifacts/gba-emulator
+npx tsx scripts/verify-sprint-replay.ts artifacts/gba-emulator/replay.json
+~~~
 
-## Save contract
+The emulator harness drives joypad input and reads gameplay counters. It checks both classes over 30 gates, collects acorns, reaches lethal collisions, pauses and resumes, enters a Gale code, retries Classic and reloads SRAM. The replay compares the terminal frame, positions, gate passes, acorns, damage and score with the TypeScript simulation.
 
-The GBA save is independent from the web/Android journal. It uses two SRAM slots with a magic value, format version, increasing sequence, CRC32 and recoverable defaults if both copies are invalid. It stores separate Classic and Gale bests plus separate Family Challenge bests, the last challenge seed and class.
+## Desktop native preview
 
-Family Challenge codes use `BW1-XXXXXX`: a fixed version prefix, a 20-bit seed, a 2-bit class and an 8-bit CRC. The code is versioned with the course contract. Bad codes remain on the entry screen and do not start a run or overwrite a best.
+Build with a C++20 compiler and SDL3. SDL3 3.4.22 was used on Windows x64. The native build uses the shared export and original game textures and sounds. Its campaign simulation and journal are independent of SDL.
 
-## Next implementation step
+~~~sh
+npm ci
+npm run export:native
+cmake -S handheld/native -B build/native/desktop -DCMAKE_BUILD_TYPE=Release -DSDL3_DIR=/path/to/SDL3/cmake
+cmake --build build/native/desktop --config Release
+~~~
 
-1. Wire the GBA sprite path in `writeAssets`:
-   - Pip: 32x32 frames, preserving the foot baseline (exported `feetY`).
-   - Acorn: 16x16 frames.
-   - Heart: 16x16 frame.
-   - Storm fill: 16x16 tile.
-2. Remove the temporary 0.5 sprite scales in `handheld/gba/src/main.cpp` and use the exported anchor metadata.
-3. Rebuild with `npm run rom:gba`, then run the emulator acceptance in `docs/VALIDATION.md`.
-4. Compare the generated course vectors against the TypeScript fixture before treating web and GBA challenge scores as comparable.
+Run barrelwing beside its content directory and SDL library. Use Left/Right or A/D for movement, Up/Down or W/S for vines, Space to jump and flap, J to dash, Escape or P to pause and M to mute. A standard SDL gamepad uses the D-pad or left stick, south face button, east face button and Start.
 
-## Tekko arrival checklist
+The save directory comes from SDL_GetPrefPath and usually puts it under %APPDATA%/Barrelwing/Native on Windows. Keep that directory when updating or removing the game. The optional first and second command-line arguments override the content and save directories. The journal keeps one pending snapshot and alternates between two checksummed revisions on a background thread.
 
-- Record boot screen, firmware, emulator/core version, partition names and boot-file names.
-- Copy the original SD card read-only; use a spare card for experiments.
-- Do not flash a guessed firmware image.
-- Follow the actual unit’s EASYROMS folder structure from https://thetekko.com/pages/help-center.
-- Install the ROM through the normal game menu, not by altering the boot partition.
-- Test natural launch, a full round, physical controls, pause, audio, scaling, clean exit and save retention after reboot on both kids’ units.
-- If the firmware can host WebGL, probe WebGL, gamepad events, audio unlock, local persistence and stock performance before considering an offline web build.
-- Treat USB/OTG networking as unproven until LAN netplay is demonstrated with two devices and the same known-good emulator/core.
+Run barrelwing_verify with a new isolated save directory for the portable simulation checks. Run barrelwing_verify_frontend with the exported content path and a new output directory to exercise SDL menu navigation and the save path and capture rendered screens.
+
+## Tekko One stock firmware
+
+Boot normally and connect the marked OTG port to a USB-A port on the computer with a data cable. Check whether a new device, serial interface or volume appears. If USB exposes no data interface, power off and present the original TF1-OS card in a reader. Dismiss any format or repair prompts.
+
+Record the firmware, launcher, partitions, board or device tree, user-space ABI and interpreter, RAM, video and audio modes, and button events. Work from a verified private copy of the card. Keep stock software, bundled games, saves and identifiers out of the repository.
+
+If the stock loader exposes a GBA game directory, transfer the ROM into that directory and open it from the normal GBA menu. To update, back up the SRAM file, retain the existing ROM basename and replace the ROM. To remove the game while preserving progress, remove the ROM and retain its save. Confirm the save location and naming on the unit first.
+
+Identify the stock unit’s native loader before selecting an ARM executable, libretro or PortMaster deployment. A matching goodluckOS image on a spare card is a separate decision. [Tekko support](https://thetekko.com/pages/help-center) · [goodluckOS firmware reference](https://github.com/CodeZombie/goodluckOS) · [GA36 ports and transfer guide](https://ga36.genserek.net/help/)

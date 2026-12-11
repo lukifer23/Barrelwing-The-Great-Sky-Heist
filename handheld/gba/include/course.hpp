@@ -29,6 +29,7 @@ namespace barrelwing
 
         void reset(uint32_t seed);
         course_gate next(int speed, int elapsed_ms, int gap_min, int gap_max);
+        [[nodiscard]] int next_x() const { return _next_x; }
 
     private:
         uint32_t _rng = 1;
