@@ -136,6 +136,43 @@ int main(int argc, char** argv) {
             expect(rapid.save.revision == 100 && rapid.save.profiles[0].bestScore == 99 &&
                 rapid.save.profiles[2].bestScore == 98, "stale save acknowledged");
         }
+        {
+            const auto dir = directory / "damaged";
+            std::filesystem::create_directory(dir);
+            for (int slot : {0, 1}) std::ofstream(dir / ("delivery-" + std::to_string(slot) + ".save")) << "damaged";
+            Journal store(dir);
+            expect(store.save.revision == 0, "loaded two damaged copies");
+            store.enqueue();
+            expect(store.flush(), "could not recover after two damaged slots");
+            std::string original;
+            std::ifstream(dir / "delivery-0.save.damaged.1") >> original;
+            expect(original == "damaged", "corrupted copy not preserved");
+            std::ofstream(dir / "delivery-1.save") << "BWN4 999";
+            store.enqueue();
+            expect(!store.flush(), "future save replaced during session");
+        }
+        {
+            const auto dir = directory / "compat";
+            std::filesystem::create_directory(dir);
+            auto fixture = [&](const char* version, const std::string& data) {
+                std::uint32_t hash = 2166136261u;
+                for (unsigned char byte : data) hash = (hash ^ byte) * 16777619u;
+                std::ofstream(dir / "delivery-0.save", std::ios::binary) << version << ' ' << hash << '\n' << data;
+            };
+            fixture("BWN1", "1 0 450 1 0 3 3 0 0 0 15 0 0 0 0 0 0");
+            {
+                Journal store(dir);
+                expect(store.save.profiles[0].bridgeUnlocked && store.save.profiles[0].run &&
+                    store.save.profiles[0].run->ticks == 15, "BWN1 migration failed");
+            }
+            for (const std::string run : {"999 0 3 3 0 0 0 0 0 0", "1 8 3 3 0 0 0 0 0 0",
+                     "1 0 3 4 0 0 0 0 0 0", "1 0 3 3 0 0 0 0 1 777 0", "1 0 3 3 0 0 0 0 0 1 777",
+                     "1 0 3 3 0 0 0 0 0 0 0"}) {
+                fixture("BWN2", "1 0 0 1 0 0 " + run + " 0 0 0 0 0 0 0 0");
+                Journal store(dir);
+                expect(store.save.revision == 0, "invalid checksummed profile loaded");
+            }
+        }
         Campaign fromStart;
         Pilot agent;
         bool jumped = false, dashed = false, flapped = false, damage = false;

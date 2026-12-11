@@ -101,10 +101,26 @@ std::filesystem::path slotPath(const std::filesystem::path& directory, int slot)
     return directory / ("delivery-" + std::to_string(slot) + ".save");
 }
 
+// A missing slot is writable. Reject links, unreadable records and unknown
+// format versions even when they arrived after this session was opened.
+bool protectedSlot(const std::filesystem::path& path) {
+    std::error_code ec;
+    const auto status = std::filesystem::symlink_status(path, ec);
+    if (status.type() == std::filesystem::file_type::not_found) return false;
+    if (ec || !std::filesystem::is_regular_file(status)) return true;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return true;
+    std::string header;
+    file.width(16);
+    file >> header;
+    return file.bad() || (header.starts_with("BWN") && header != "BWN1" && header != "BWN2");
+}
+
 bool write(const std::filesystem::path& directory, int slot, const Save& save) {
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error) return false;
+    if (protectedSlot(slotPath(directory, 0)) || protectedSlot(slotPath(directory, 1))) return false;
     const auto target = slotPath(directory, slot);
     auto staging = target;
     staging += "." + std::to_string(save.revision) + ".tmp";
@@ -115,6 +131,10 @@ bool write(const std::filesystem::path& directory, int slot, const Save& save) {
     if (std::filesystem::is_regular_file(target, error) && !read(target)) {
         auto backup = target;
         backup += ".damaged." + std::to_string(save.revision);
+        while (std::filesystem::exists(std::filesystem::symlink_status(backup, error))) {
+            backup += ".new";
+            if (backup.filename().native().size() > 220) return false;
+        }
         if (!std::filesystem::copy_file(target, backup, error)) return false;
     }
     const auto bytes = encode(save);
@@ -154,15 +174,7 @@ bool write(const std::filesystem::path& directory, int slot, const Save& save) {
 Journal::Journal(std::filesystem::path path) : directory(std::move(path)) {
     for (int i = 0; i < 2; ++i) {
         const auto path = slotPath(directory, i);
-        std::error_code ec;
-        if (std::filesystem::is_symlink(path, ec)) { protectedSave = true; continue; }
-        if (std::filesystem::is_regular_file(path, ec)) {
-            std::ifstream file(path, std::ios::binary);
-            std::string header;
-            file.width(16);
-            file >> header;
-            if (header.starts_with("BWN") && header != "BWN1" && header != "BWN2") protectedSave = true;
-        }
+        if (protectedSlot(path)) { protectedSave = true; continue; }
         if (auto value = read(path); value && value->revision > save.revision) {
             save = std::move(*value);
             nextSlot = 1 - i;
