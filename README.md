@@ -76,6 +76,8 @@ The app supports portrait, landscape, and changing foldable display sizes. Gamep
 
 ## Handheld / GBA development
 
+For Linux builds, see [workstation setup and validation](docs/LINUX_SETUP.md). For the stock launcher, controls, backup requirements and first-boot checklist, see [Tekko One testing](docs/TEKKO_ONE.md).
+
 The same repository exports deterministic handheld data and builds the separate Butano Sky Sprint GBA edition. The exporter reads the committed runtime art.
 
 ```sh

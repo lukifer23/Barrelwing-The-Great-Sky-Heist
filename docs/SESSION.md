@@ -2,7 +2,11 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
-## 2026-12-11 integration
+## 2026-12-11 Linux and Tekko
+
+Use the current checkout on `feat/tekko-linux-native`. The [physical checklist](TEKKO_ONE.md) covers the current install candidate. The verified ROM includes B to leave Ready. The card image identified EmuELEC and a default mGBA configuration. Complete private backup verification and review the working medium and keep list before any card writes.
+
+## 2026-12-11 integration history
 
 `main` contains the handheld and release history. Its playable targets are the web game, Android APK, GBA Sky Sprint and an SDL desktop preview of Acorn Trail and Barrel Bridge. The [project audit](AUDIT.md) records the latest changes and playtest priorities.
 

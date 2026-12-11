@@ -1,5 +1,9 @@
 # Validation and review
 
+## December 11 Linux follow-up
+
+See [Linux results](LINUX_SETUP.md) and [Tekko physical tests still required](TEKKO_ONE.md). Both clean and incremental builds produced the same cartridge. FFmpeg decoded 24 source tracks and six exported GBA audio files. The emulator now verifies a full challenge ring, ordinary Gale score isolation, two more cold boots and cancellation from Ready without SRAM changes.
+
 ## December 11 main integration and core review
 
 - Clean Windows install after the dependency reconciliation retained the optional platform packages. The first production run at that dependency baseline passed all 67 browser tests.

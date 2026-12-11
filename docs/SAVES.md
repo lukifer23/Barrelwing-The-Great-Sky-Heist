@@ -65,3 +65,9 @@ Campaign snapshots carry cumulative playable time, deaths, checkpoint visits and
 The map labels existing records as legacy when their original eligibility cannot be established. A full restart starts a new attempt. Destroying an authored wooden barrel awards 50 points once. Barrels from dispensers or the boss earn no points. Collecting 40 distinct acorns in a delivery grants one extra life. Checkpoint saves preserve the acorn count and collected IDs.
 
 Web and Android Family Challenge records carry the player slot, BW1 seed, class, ruleset, assistance category, score, distance, ticks and completion order. Ordinary Sprint bests stay in their original fields.
+
+## Handheld formats
+
+The desktop preview keeps three profiles in alternating delivery-0.save and delivery-1.save journal revisions. It reads BWN1 and BWN2. It validates object identities against the exported stage and refuses to write over unknown BWN versions. A failed save offers retry, return to the session or explicit exit without saving. Preserve both slots and damaged copies when recovering a profile.
+
+GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordinary bests are per class. A course best uses both the seed and class. Twelve distinct courses fit in the ring. Replaying an existing course improves its record without rotating the ring. A Family Challenge cannot increase ordinary scores. Keep the emulator save and state files outside version control. See [physical update checks](TEKKO_ONE.md).
