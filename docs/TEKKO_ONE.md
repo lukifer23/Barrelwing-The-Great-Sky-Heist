@@ -2,13 +2,23 @@
 
 ## Installed game
 
-The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
+The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale, Practice and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
 
-The emulator-tested ROM is 253,020 bytes. A clean build and an incremental build produced identical bytes. See [Linux evidence](LINUX_SETUP.md) for the digest and commands. The approved stock-card installation passed read-back verification after a read-only remount. The packaged ROM, icon and appended GBA launcher entry matched, and all expected remaining file paths were present. The USB reader was safely powered off. A console boot, physical controls, sound, display and SRAM persistence still require hands-on testing. Legacy list entries may remain visible until the launcher refreshes.
+The first build launched on the console. The player reported unclear selection, fast onboarding, passage through solid obstacles and a restart while trying to exit after about two minutes. The captured log ends after SRAM sync messages. There was no clean exit record, diagnostic identifying the restart cause or matching SRAM file on the card.
+
+Build `13deb6d` adds highlighted choices, five-frame tap buffering, a slower Classic opening, solid gates and unscored Practice. The 254,352-byte ROM and 20 updated lists passed read-back after a read-only remount. Filtering removed 24,855 entries pointing to missing files on affected systems. GBA now has three listed games including Barrelwing. The original lists and previous ROM are backed up privately. No further game files were removed. A malformed list was skipped. Confirm the actual launcher view after boot.
+
+**Exit test** — Pause with Start and return to the title with B to abandon a run. To exit the emulator, hold Select and tap Start, then release both. Follow any confirmation prompt. Check for a normal return to EmulationStation. If it restarts, record the exact buttons, any message, audio behavior and whether the full boot logo appears. Avoid repeated forced resets. Test persistence separately by finishing a scored run, exiting normally and relaunching after a menu shutdown. Practice intentionally saves nothing.
+
+## Live development
+
+Run `python3 scripts/watch-tekko-usb.py` before connecting the booted console by a known data cable to OTG. It reports Linux USB class and driver changes for any attached peripheral. Compare with `lsusb -t`, `ip -brief link` and `lsblk`. An empty observation cannot establish charging-only behavior. Never mount active console storage concurrently.
+
+The copied SYSTEM includes ConnMan, a CDC Ethernet driver and an MT7601U module. Kernel compatibility, hardware support and network services remain unverified. No adbd, sshd, dropbear or smbd executable was identified there. A network adapter alone cannot provide remote play or deployment. Keep local mGBA automation as the fast test path and use the [vendor card workflow](https://thetekko.com/pages/help-center) for confirmed transfers.
 
 ## What the stock image tells us
 
-The copied system identifies itself as EmuELEC 4.7. EmulationStation lists the GBA folder at `/storage/roms/gba` and accepts lowercase .gba. RetroArch with mGBA is the default. Other cores are listed. The active selection, emulator hotkeys and physical controls require a boot test. Multiple controller profiles are present. Preserve the stock bindings.
+The copied system identifies itself as EmuELEC 4.7. EmulationStation lists the GBA folder at `/storage/roms/gba` and accepts lowercase .gba. RetroArch with mGBA is the default. Other cores are listed. The first launch log confirms mGBA, 640×480 output and micro_gamepad. That profile maps Select to hotkey and Start to exit. The physical panel resolution and successful exit remain unverified. Multiple controller profiles are present. Preserve the stock bindings.
 
 An OS partition label alone cannot identify the firmware. The ARM hard-float programs and libraries described in the [Linux notes](LINUX_SETUP.md) suggest a libretro or SDL2 diagnostic. A generic standalone launcher has not been verified. The presence of a ports folder or setup script does not establish PortMaster compatibility.
 
@@ -25,7 +35,7 @@ An OS partition label alone cannot identify the firmware. The ARM hard-float pro
 
 | Screen | Logical GBA input | Expected result |
 | --- | --- | --- |
-| Title | Left or Right, then A | Class changes and Ready shows a course code |
+| Title | D-pad, then A | Gold selection changes. Classic and Gale show a course code on Ready |
 | Ready | B | Returns to Title without banking a score |
 | Ready and flight | A, then repeated A taps | Launch and flap, release to fall |
 | Flight | Start twice | Pause and resume the same run |

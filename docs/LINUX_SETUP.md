@@ -43,10 +43,11 @@ The script uses host GNU nm (binutils 2.47) or ARM_NM, and accepts MGBA_CORE. Ke
 | Browser pilots | Acorn Trail and Barrel Bridge cleared without deaths or Continues. Two soak cycles, no runtime errors. Three Pip Brawls finished. A path change interrupted the following capture. A standalone Fenn easy match passed after relocation. |
 | Native | Release verifiers passed including interrupted journal recovery, protected future save, rapid profile writes, invalid path and retry. X11 software passed. Wayland software sanitizer reported a 128-byte leak with unresolved library frames. Investigate before claiming a clean sanitizer run. |
 | Original Sprint | 252412 bytes, SHA-256 13207f34bc4c84d70648f1d0bdba3cd78b8536262c2a918d73f85b52f708f57f. Different from the supplied baseline hash. Both replays matched. |
-| Updated Sprint | 253020 bytes, SHA-256 263dde1fbd7657e1369e64e961c17bbe4a6869eb3fe22be853835f1b7b548aaf. Build 283e9ad used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
+| First Tekko installation | 253020 bytes, SHA-256 263dde1fbd7657e1369e64e961c17bbe4a6869eb3fe22be853835f1b7b548aaf. Build 283e9ad used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
+| Solid gates and Practice | Clean source 13deb6d, 254352 bytes, SHA-256 8c081e1e1db4a99f5694d3cd410736233ca186dd8728ce613a9d6410257ae095. Classic 3102 frames, 33 gates, 65 acorns, 2714. Gale 2848 frames, 33 gates, 72 acorns, 3151. Both replays exact. Practice 9000 frames, 41 gates, unchanged SRAM. Zero missed frames reported in emulation. Typecheck, 29 content checks, four exporter tests and 71 Chromium tests passed. |
 | Emulator | mGBA 0.10.5, Python -O. Title, Ready, pause, settled results, identical retry pixels, invalid code and BW1-000V8C, non-silent samples, SRAM reload, corruption, legacy load and sequence wrap. Replay mutation checks passed. |
 | Android | Debug APK assembled with OpenJDK 21, SDK 36 and Build Tools 35.0.0. No physical run. |
-| Tekko | Two matching whole-card backup files, approved game-only cleanup and ROM installation completed. Read-back passed. Physical game acceptance and clone restore remain untested. |
+| Tekko | Two matching whole-card backup files, approved game-only cleanup and ROM installation completed. Read-back passed. First build played but the console restarted during exit. See [retest notes](TEKKO_ONE.md). Clone restore remains untested. |
 
 ## Stock software observations
 

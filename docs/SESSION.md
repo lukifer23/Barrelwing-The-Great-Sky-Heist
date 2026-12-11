@@ -4,7 +4,7 @@ See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branc
 
 ## 2026-12-11 Linux and Tekko
 
-Use the current checkout on `feat/tekko-linux-native`. The [physical checklist](TEKKO_ONE.md) covers the current install candidate. The verified ROM includes B to leave Ready. The card image identified EmuELEC and a default mGBA configuration. Both complete image files matched byte for byte. The owner waived a second source read and approved the original card and removal manifest. Cleanup, Sky Sprint installation, read-back and safe ejection are complete. The private reports remain outside the repository. Next verify stock boot, game visibility, A/B and Start mappings, audio and score persistence after a cold boot. Preserve the original backups and obtain separate approval for further changes.
+Use the current checkout on `feat/tekko-linux-native`. The [physical checklist](TEKKO_ONE.md) covers the current install candidate. The verified ROM includes B to leave Ready. The card image identified EmuELEC and a default mGBA configuration. Both complete image files matched byte for byte. The owner waived a second source read and approved the original card and removal manifest. Cleanup, Sky Sprint installation, read-back and safe ejection are complete. The private reports remain outside the repository. First physical run reached play and restarted during an exit attempt. The [second installation](TEKKO_ONE.md) passed read-back. Next verify game visibility, input, audio, exit and cold-boot scores. Preserve the original backups and obtain separate approval for further changes.
 
 ## 2026-12-11 integration history
 

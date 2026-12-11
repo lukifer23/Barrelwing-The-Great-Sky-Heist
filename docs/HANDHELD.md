@@ -2,7 +2,7 @@
 
 ## GBA Sky Sprint edition
 
-The GBA ROM contains Classic and Gale Sky Sprint. The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
+The GBA ROM contains Classic and Gale Sky Sprint, unscored Practice and Family Challenge. See [controls and exit](TEKKO_ONE.md). The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
 
 Build with Node 22 or newer, FFmpeg with the libopenmpt demuxer, Butano 21.10.1 and devkitARM GCC 16.1.0. Use an installed devkitARM toolchain or Docker or Podman with the pinned image.
 
