@@ -81,3 +81,9 @@ python3 "$TOOL" analysis/systems.xml retest/captured/settings.xml retest/before.
 ```
 
 The estimate hides 25 systems, filters GBA archives, starts in GBA and suppresses automatic collections. It predicts one visible GBA file. This is an offline model of system extension filters. Hardware behavior, custom sources and settings persistence remain unverified. The optional --print-private-config emits the entire private XML on stdout. Never commit it. Before applying a change, verify the active settings path, preserve fresh originals and compare just the six affected keys. Restore those keys from the private copy to undo filtering. Leave other settings intact.
+
+### First Panel 1 attempt
+
+The player reported a flashing terminal-like display. Setup completion is unconfirmed. No USB enumeration or kernel attach event was observed during the reported connection, including a 55-second watch. This leaves boot, display and cable causes open. The installed app supervisor retries a rapidly exiting launcher after one second. Its logs live in volatile storage.
+
+Both local diagnostic variants passed offline filesystem checks, init script read-back and ROM comparison. Neither has been deployed. The optional `scripts/tekko/S00barrelwing-report` must be executable under /etc/init.d on a private diagnostic image. It creates /barrelwing-first-boot on the Linux partition once and records early mounts, then USB and application evidence around 5 and 30 seconds. It requires a writable root and execution of rcS. Inspect privately with read-only filesystem tools. A missing report alone cannot diagnose the failure.

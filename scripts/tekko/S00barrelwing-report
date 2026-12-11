@@ -1,0 +1,34 @@
+#!/bin/sh
+# Optional one-boot diagnostics for a private goodluckOS test image.
+# Store only on the Linux root partition. Never follow user media paths.
+[ "$1" = start ] || exit 0
+umask 077
+out=/barrelwing-first-boot
+mkdir "$out" 2>/dev/null || exit 0
+{
+    uname -r
+    grep -E ' / | /home/player ' /proc/mounts
+    cat /proc/uptime
+} > "$out/early"
+sync
+(
+    for delay in 5 25; do
+        sleep "$delay"
+        {
+            cat /proc/uptime
+            grep -E ' / | /home/player | /sys/kernel/config ' /proc/mounts
+            for item in /sys/class/udc/*/state /sys/class/power_supply/axp20x-usb/online /sys/class/graphics/fb*/name; do
+                if [ -r "$item" ]; then echo "$item"; cat "$item"; fi
+            done
+            for file in /tmp/usb-gadget.log /tmp/umtprd.log /dev/shm/application/launcher.log /dev/shm/application/application.log; do
+                if [ -f "$file" ] && [ ! -L "$file" ]; then
+                    echo "$file"
+                    tail -c 4096 "$file"
+                fi
+            done
+            dmesg | grep -Ei 'drm|panel|display|musb|usb|mmc|ext4|fat-fs|failed|panic|segfault' | tail -c 16384
+        } > "$out/after-delay-$delay"
+        sync
+    done
+) </dev/null >/dev/null 2>&1 &
+exit 0
