@@ -1,8 +1,15 @@
 # Validation and review
 
-## December 11 release-branch checks
+## December 11 main integration and core review
 
-The source baseline was main at 2e0781c and the handheld branch at 29ef947. The packaged source is 71d776e on the release branch. Dependency updates remain on their own branches. [Release branch](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/tree/codex/barrelwing-release)
+- Clean Windows install after the dependency reconciliation retained the optional platform packages. The first production run at that dependency baseline passed all 67 browser tests.
+- The core review checks exercise confirmation and cancellation using a virtual pad, immediate journal entries for a real Baron hit and both delivery switches, restored switch state, retained boss music during Continue, and visible attack lanes with reduced motion and mute.
+- Independent keyboard routes with unupgraded Pip collected all three gems and cleared each new delivery without deaths or Continues. Per-stage traces and screenshots are under `artifacts/routes/2026-12-11T17-30-48.128Z-jRHoEO`. The earlier continuous campaign and Trial acceptance is recorded below.
+- FFmpeg successfully decoded all 24 bundled audio files. Browser audio-state tests verify track selection and mute. Hardware audibility, the current Android install, and the Tekko stock launcher are pending.
+
+## December 11 package checks
+
+The source baseline was main at 2e0781c and the handheld branch at 29ef947. The packages in this entry were built from 71d776e, now in the history of main. [Packaged source](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/commit/71d776e6d0f70db477a0ddfa77b5f74f2aeafc63)
 
 - Windows local production validation passed 28 content checks, four handheld export checks and 66 Chromium regressions. The controller tests used a virtual standard pad. Chromium touch emulation exercised portrait and landscape flows. The debug Android build completed and its APK signing verification passed.
 - A separate production Chromium regression used only a virtual controller to open the BW1 editor, reject an invalid code and enter BW1-000V8C. The game launched the resulting seed 27 Gale challenge. The two-player regression also saved distinct results under both profile names.
@@ -37,7 +44,7 @@ The virtual-gamepad regression covers Title → Profiles → New Game → stage 
 
 `npm run export:handheld` writes 31 deterministic files to ignored `build/handheld/v1`: all 18 stage records with stable object IDs and explicit tile/world units, Sprint/class/tuning data, golden course vectors, Pip/acorn/UI/background BMPs, five WAV cues, a generated original tracker loop, a contact sheet and a resource report. `npm run export:handheld:verify` compares two exports and reports an identical content hash. `npm run test:handheld` covers all stages, stable IDs, deterministic output, missing assets, unsupported playable objects and a clean-clone run with `_assets_src/` temporarily removed. The test passed 4/4; content checks passed 24/24; TypeScript and the production build passed.
 
-The GBA toolchain is proven with Butano 21.10.1 and the `docker.io/devkitpro/devkitarm:20260610` image. The official Butano `keypad` example compiled to a 135 KB ROM. The Barrelwing project source, Makefile, build script, SRAM save format, challenge-code contract and fixed-tick Sprint code are committed. **The Barrelwing ROM is not built yet.** Butano rejected the browser-sized sprite sheets during asset conversion (`pip` 57x45, `acorn` 20x20, `heart` 12x12, `storm_fill` 128x16); GBA-specific 32x32 Pip, 16x16 acorn, 16x16 heart and 16x16 storm-fill exports are the next required change. No mGBA round, save-reload check, screenshot or Tekko test exists for this ROM, and none is claimed.
+The GBA toolchain is proven with Butano 21.10.1 and the `docker.io/devkitpro/devkitarm:20260610` image. The official Butano `keypad` example compiled to a 135 KB ROM. The Barrelwing project source, Makefile, build script, SRAM save format, challenge-code contract and fixed-tick Sprint code are committed. At this November checkpoint, Butano rejected the browser-sized sprite sheets during asset conversion (`pip` 57x45, `acorn` 20x20, `heart` 12x12, `storm_fill` 128x16); GBA-specific 32x32 Pip, 16x16 acorn, 16x16 heart and 16x16 storm-fill exports are the next required change. No mGBA round, save-reload check, screenshot or Tekko test exists for this ROM, and none is claimed.
 
 The initial review covered the original application source, authored stages, asset manifests, build scripts, README, credits, runtime assets, and package configuration. Upstream source archives are optional build inputs, not part of the application source maintained here.
 

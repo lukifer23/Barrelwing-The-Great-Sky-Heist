@@ -38,7 +38,7 @@ Upgrades apply when a new stage instance begins. Sky Sprint uses the selected cl
 
 Continue restores the most recent checkpoint, lives, health, score, acorns, elapsed time, gem flags, collected object IDs, defeated enemy IDs, activated switches, and boss progress. Object IDs are stable hashes of type, coordinates, kind, and duplicate occurrence. Inserting unrelated objects does not renumber existing collectibles or enemies. The original index-based snapshots migrate through a retained ID map. Moving or changing the kind of a persistent object requires an explicit migration.
 
-Temporary power effects and transient hazards reset on restoration. Falling platforms recover when returning to a checkpoint. A checkpoint restart spends a life. A game over clears the active run. Choosing Continue grants a new set of lives and resets the attempt score while retaining active time, the checkpoint and consumed stage objects.
+Temporary power effects and transient hazards reset on restoration. Falling platforms recover when returning to a checkpoint. Pause asks for confirmation before spending a life or restarting the delivery. Baron hits and the sorter and relay switches save when they happen. A game over clears the active run. Choosing Continue grants a new set of lives and resets the attempt score while retaining active time, the checkpoint and consumed stage objects.
 
 An object's optional `persistentId` preserves its released hash when a placement is corrected. The flight coin-arc helper retains original IDs for ceiling corrections. Existing legacy maps continue to reference these same IDs.
 

@@ -1,5 +1,18 @@
 # Project audit and improvement record
 
+## December 11, 2026 · Core review on main
+
+| Area | Result | Next playtest observation |
+| --- | --- | --- |
+| Mechanics and controls | Pause now defaults to Cancel before spending a life at a checkpoint or discarding the delivery. Controller input can cancel and can deliberately spend exactly one life. The existing climb, flight, dash and Brawl recovery checks still exercise their normal action paths. | Record the first missed input or cue in Acorn Trail and Barrel Bridge on the handheld controls. |
+| Visual feedback | The Baron uses one temporary glow at a time. Recovery clears it, and Reduced Motion keeps the stationary attack lanes and the warning text. Return to Sender and A Signal Above name the device the player just operated. | Compare warning and platform-crack readability at handheld size, with sound muted and motion reduced. |
+| Audio | Continuing a live Baron encounter keeps the fight track. Defeat changes to the escape theme. FFmpeg decoded all 24 bundled tracks and cues. The seven web music tracks total 408.7 seconds, equivalent to about 50 MiB at source rates and channels in float32. | Measure cold-start memory on Android. On the Tekko, check small-speaker warnings and whether cues are distinguishable over music. |
+| Saving and progression | Baron damage and the new sorter and relay switch activations enter the journal immediately. Tests confirmed reload restores the switched machinery and that a canceled checkpoint return preserves lives and attempt history. Unupgraded Pip cleared Postroot Crossing, Return to Sender and A Signal Above with all nine gems and zero deaths on this revision. | Exercise a process interruption during a native write and compare optional routes and pars with first-player clears. |
+| Duplication and assets | Removed the redundant boss-music stop before crossfading and gave the warning glow one owner. The 111 bundled runtime asset files had no byte-identical pairs. Kept the checked-in originals and notices. | Measure runtime allocations and audio memory before changing asset loading. |
+| Native blocker | GBA Sky Sprint has passed mGBA acceptance. The SDL preview runs the first two deliveries, and the remaining native stages and modes still need implementation. | Identify the Tekko stock firmware, ABI and loader before cross-compiling. Test both GBA classes, save recovery and output through the stock launcher. |
+
+See the [validation log index](VALIDATION.md) and [device checks](QUALITY.md).
+
 ## November 23, 2026 · Gameplay and systems review
 
 Barrelwing now has nine campaign stages, nine post-campaign trials, five couriers, two Sky Sprint classes and two Brawl rulesets. The two new routes sit behind the existing campaign completion unlock. Copper Mill introduces the Storm Coat in the main campaign. The review followed a fresh profile, a previously completed profile, the playable scenes, rendering and physics loops, input and save ownership, asset generation, Android packaging, and the acceptance scripts.

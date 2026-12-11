@@ -1,6 +1,12 @@
 # Development handoff
 
-## 2026-11-27 handheld branch
+## 2026-12-11 integration
+
+`main` contains the handheld and release history. Its playable targets are the web game, Android APK, GBA Sky Sprint and an SDL desktop preview of Acorn Trail and Barrel Bridge. The [project audit](AUDIT.md) records the latest changes and playtest priorities.
+
+For Tekko, identify the stock firmware, executable ABI and launcher. Start by connecting the marked OTG port after a normal boot and check what the computer detects. [Handheld guide](HANDHELD.md)
+
+## 2026-11-27 handheld branch checkpoint
 
 Branch `feat/barrelwing-handheld`, based on the reviewed `2e0781c` commit.
 
@@ -12,8 +18,7 @@ Completed:
 - Butano 21.10.1 GBA project and devkitARM container setup. The official Butano example compiles.
 - GBA title, class select, challenge-code entry, course, gates, acorns, hearts, HUD, pause, results, retry and SRAM save source.
 
-Blocked:
-- The Barrelwing ROM does not compile yet because Butano rejects the browser-sized sprite sheets. GBA-specific 32x32 Pip, 16x16 acorn, 16x16 heart and 16x16 storm-fill export is the next change. No mGBA round or device test has been claimed.
+At this checkpoint Butano rejected the browser-sized sprite sheets. The December ROM uses target-sized cells and passed mGBA verification. See the [validation record](VALIDATION.md).
 - Podman is stopped after the handoff to free resources. Butano and the pulled image remain available under `$HOME/.local/butano` and Podman storage.
 
 ## 2026-11-23 local review

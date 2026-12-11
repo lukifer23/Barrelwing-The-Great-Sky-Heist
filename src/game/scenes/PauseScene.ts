@@ -5,22 +5,25 @@ import { getLevel } from '../data/levels';
 import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { AudioManager } from '../systems/AudioManager';
 import { Menu, addPanel } from '../ui/Menu';
-import { bindMenuGamepad } from '../ui/MenuInput';
+import { bindGamepadActions } from '../ui/MenuInput';
 
 export class PauseScene extends Phaser.Scene {
   private levelId = 1;
   private menu!: Menu;
+  private subtitle!: Phaser.GameObjects.Text;
+  private confirmingRestart = false;
   private sprintClass: SprintClass = 'classic';
   private challenge?: Challenge;
   private target: 'Game' | 'SkySprint' = 'Game';
 
   constructor() { super('Pause'); }
 
-  init(data: { levelId?: number; music?: 'forest' | 'factory' | 'storm'; target?: 'Game' | 'SkySprint'; sprintClass?: SprintClass; challenge?: Challenge }): void {
+  init(data: { levelId?: number; target?: 'Game' | 'SkySprint'; sprintClass?: SprintClass; challenge?: Challenge }): void {
     this.levelId = data.levelId ?? 1;
     this.sprintClass = data.sprintClass ?? 'classic';
     this.challenge = data.challenge;
     this.target = data.target ?? 'Game';
+    this.confirmingRestart = false;
   }
 
   create(): void {
@@ -29,10 +32,27 @@ export class PauseScene extends Phaser.Scene {
     this.add.text(240, 58, 'PAUSED', {
       fontFamily: '"Press Start 2P"', fontSize: '15px', color: '#f4e6c8',
     }).setOrigin(0.5).setShadow(2, 2, '#000000', 0, true, true);
-    this.add.text(240, 76, 'CATCH YOUR BREATH, COURIER', {
+    this.subtitle = this.add.text(240, 76, 'CATCH YOUR BREATH, COURIER', {
       fontFamily: FONT_SMALL, fontSize: '7px', color: '#9fb0d0',
     }).setOrigin(0.5);
 
+    this.showPauseMenu();
+    bindGamepadActions(this, action => {
+      if (action === 'back') this.back();
+      else if (action === 'up' || action === 'down' || action === 'confirm') this.menu.handleAction(action);
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { this.back(); return; }
+      this.menu.handleKey(e);
+    };
+    this.input.keyboard?.on('keydown', onKey);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard?.off('keydown', onKey));
+  }
+
+  private showPauseMenu(): void {
+    this.confirmingRestart = false;
+    this.subtitle.setText('CATCH YOUR BREATH, COURIER');
     const items = this.target === 'SkySprint' ? [
       { label: 'RESUME FLIGHT', action: () => this.resumeGame() },
       { label: 'CONTROLS', action: () => this.openOverlay('Controls') },
@@ -41,23 +61,30 @@ export class PauseScene extends Phaser.Scene {
       { label: 'RETURN TO TITLE', action: () => this.returnTo('Title') },
     ] : [
       { label: 'RESUME', action: () => this.resumeGame() },
-      { label: 'CHECKPOINT (-1 LIFE)', action: () => this.restartCheckpoint() },
-      { label: 'RESTART LEVEL', action: () => this.restartLevel() },
+      { label: 'CHECKPOINT (-1 LIFE)', action: () => this.confirmRestart('RETURN TO CHECKPOINT? THIS SPENDS ONE LIFE.', 'SPEND ONE LIFE', () => this.restartCheckpoint()) },
+      { label: 'RESTART LEVEL', action: () => this.confirmRestart('START THIS DELIVERY OVER? CURRENT ATTEMPT WILL BE LOST.', 'START OVER', () => this.restartLevel()) },
       { label: 'CONTROLS', action: () => this.openOverlay('Controls') },
       { label: 'SETTINGS', action: () => this.openOverlay('Settings') },
       { label: 'RETURN TO MAP', action: () => this.returnTo('WorldMap') },
       { label: 'RETURN TO TITLE', action: () => this.returnTo('Title') },
     ];
     this.menu = new Menu(this, items, { x: 240, y: 102, spacing: 17, align: 'center', fontSize: '8px', showHints: false });
-    bindMenuGamepad(this, this.menu, { onBack: () => this.resumeGame() });
+  }
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { this.resumeGame(); return; }
-      this.menu.handleKey(e);
-    };
-    this.input.keyboard?.on('keydown', onKey);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard?.off('keydown', onKey));
+  private confirmRestart(question: string, label: string, action: () => void): void {
+    this.confirmingRestart = true;
+    this.subtitle.setText(question).setWordWrapWidth(266);
+    this.menu.destroy();
+    this.menu = new Menu(this, [
+      { label: 'CANCEL', action: () => this.back() },
+      { label, action },
+    ], { x: 240, y: 122, spacing: 27, align: 'center', showHints: false });
+  }
+
+  private back(): void {
+    if (!this.confirmingRestart) { this.resumeGame(); return; }
+    this.menu.destroy();
+    this.showPauseMenu();
   }
 
   private resumeGame(): void {

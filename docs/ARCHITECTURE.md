@@ -8,11 +8,13 @@ Boot waits for save initialization and fonts. Preload loads bundled images, spri
 
 Scenes are reused by Phaser, so transient arrays and flags must reset on each create or init. Custom event subscriptions must be removed on shutdown. Input buffers and held touch states reset at pause, respawn, and scene transitions.
 
-Rendering follows the display refresh rate. Arcade uses a fixed 60 Hz physics step. Gameplay deadlines use `playTime(scene)` from `PlayClock`, installed before constructing campaign, Sprint, or Brawl entities. It advances on active scene steps with the same delta cap used by that scene. Use it for powers, invulnerability, attacks, AI deadlines, and despawn times. Phaser's `scene.time.now` represents the frame timestamp and includes time spent outside the active scene; it is suitable for menu input guards but not gameplay deadlines that must freeze during pause. Phaser delayed calls and tweens retain their own scene-managed pause behavior.
+Rendering follows the display refresh rate. Campaign and Brawl use a fixed 60 Hz Arcade physics step. Gameplay deadlines use `playTime(scene)` from `PlayClock`, which advances on active scene steps with the same delta cap used by that scene. Use it for powers, invulnerability, attacks, AI deadlines, and despawn times. Phaser delayed calls and tweens retain their own scene-managed pause behavior.
+
+Sky Sprint advances its own 60 Hz seeded simulation in a fixed course coordinate system. Phaser draws that course scaled to the viewport. The GBA port runs equivalent fixed-point rules. The emulator replay checks both implementations through defeat, including pickups, hits and scoring.
 
 ## Authored content
 
-`src/game/data/levels` contains nine campaign levels and nine trials. Coordinates use a per-stage tile size. Runtime construction converts these definitions into world positions. The save record count and trial IDs derive from the ordered stage list. Each collectible and enemy has a stable object identifier for save restoration; each gem also has its own slot from zero through two.
+`src/game/data/levels` contains 12 campaign deliveries and nine Trials. The catalog defines stage kind, display order, prerequisites and finale independently of persistent IDs. The map, save manager and exporter use that catalog. Coordinates use a per-stage tile size. Each collectible and enemy has a stable save identifier, and each gem occupies one of three stage slots.
 
 Plain Phaser groups organize entities that already have configured Arcade bodies. Physics groups apply defaults when adding objects and can overwrite gravity, velocity, and body flags. Use a physics group only when that behavior is intended.
 
@@ -26,7 +28,7 @@ The boss moves between dormant, entry, hover, warning, attack, vulnerability, tr
 
 The viewport service adapts logical rendering dimensions to the parent aspect ratio while keeping world units stable. Gameplay cameras expand; menus reflow to the current viewport, with a dedicated anchored title layout. The HUD anchors score and timer to the right edge and banners to the center. Touch controls are DOM buttons so their physical sizes do not shrink with the canvas.
 
-A camera filter skips offscreen draw submissions without changing object activity, simulation, collection state, or logical visibility. It uses a guard band and checks at 100 ms intervals. Effects reuse particle emitters. Barrel lifetimes and projectile lifetimes bound transient physics objects. Sprint destroys offscreen gates and removes collected coins. Shared menu marker tweens are replaced rather than stacked on repeated selection. Audio fades are cancellable and honor current mute and volume settings.
+A camera filter skips offscreen draw submissions while preserving simulation and logical visibility. It uses a guard band and checks at 100 ms intervals. Effects reuse particle emitters. Barrel and projectile lifetimes bound transient physics objects. Sprite and sound manifests supply both the web loader and handheld export. The web loader decodes music at startup. The SDL preview streams music from disk and uses the portable core with a background save journal.
 
 ## Validation boundaries
 

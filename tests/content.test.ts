@@ -36,6 +36,11 @@ for (const level of LEVELS) test(`${level.id}: ${level.name} has complete, valid
   assert.equal(level.objects.filter(o => o.t === 'gem').length, 3);
   assert.equal(level.objects.filter(o => o.t === 'exit' || o.t === 'goalZone').length, 1);
   assert.equal(level.objects.filter(o => o.t === 'boss').length, level.hasBoss ? 1 : 0);
+  const objective = level.delivery?.switchObjective;
+  if (objective) {
+    assert.equal(level.objects.filter(o => o.t === 'switch' && o.id === objective.id).length, 1);
+    assert.ok(level.objects.some(o => o.t === 'gate' && o.id === objective.id));
+  }
   assert.ok(level.thresholds.gold > level.thresholds.silver && level.thresholds.silver > 0);
   const platforms = level.terrain.filter(t => !t.decor);
   const hasFloor = (x: number, y: number) => platforms.some(t => x + 0.5 >= t.x && x + 0.5 <= t.x + t.w && Math.abs(y - t.y) < 0.1);

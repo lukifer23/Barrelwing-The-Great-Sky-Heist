@@ -35,7 +35,10 @@ export const COPPER_SORT: LevelDef = {
   theme: 'factory', tile: 16, width: 86, height: 23, spawn: { x: 3, y: 18 },
   parTime: 22, thresholds: { silver: 2200, gold: 3250 }, music: 'factory',
   intro: 'Divert the misrouted parcel to Iona. Even the stamp says THIS SIDE UP.',
-  delivery: { parcel: 'Misrouted parcel', recipient: 'Iona', arrival: 'Iona restores the village sorting line.' },
+  delivery: {
+    parcel: 'Misrouted parcel', recipient: 'Iona', arrival: 'Iona restores the village sorting line.',
+    switchObjective: { id: 'iona-sorter', opened: 'SORTER REDIRECTED. IONA’S ROUTE IS OPEN!' },
+  },
   terrain: [
     T(0, 18, 86, 5, 'metal'), T(13, 14, 7, 1, 'wood'), T(22, 12, 8, 1, 'wood'),
     T(43, 14, 7, 1, 'wood'), T(53, 12, 6, 1, 'wood'), T(65, 12, 5, 1, 'wood'),
@@ -66,7 +69,10 @@ export const STORM_RELAY: LevelDef = {
   theme: 'storm', tile: 16, width: 88, height: 24, spawn: { x: 3, y: 19 },
   parTime: 24, thresholds: { silver: 2200, gold: 3300 }, music: 'storm',
   intro: 'Restore Finch’s relay and deliver the wind chart to the deck ahead.',
-  delivery: { parcel: 'Wind chart', recipient: 'Finch', arrival: 'Finch lights the lane to the flagship.' },
+  delivery: {
+    parcel: 'Wind chart', recipient: 'Finch', arrival: 'Finch lights the lane to the flagship.',
+    switchObjective: { id: 'finch-relay', opened: 'RELAY RESTORED. THE APPROACH IS LIT!' },
+  },
   terrain: [
     T(0, 19, 88, 5, 'stone'), T(11, 15, 6, 1, 'wood'), T(18, 12, 8, 1, 'wood'),
     T(31, 10, 6, 1, 'wood'), T(59, 12, 6, 1, 'wood'), T(67, 14, 7, 1, 'wood'),

@@ -11,13 +11,14 @@ Barrelwing is a playable development build. Authored content and working modes d
 - Give CPU attacks a visible preparation period and an interval between attempts. Buffer short player requests during recovery and allow held attacks to repeat.
 - Route campaign screen flashes and shakes through the saved accessibility settings.
 
-The implementation and focused regression tests cover these behaviors. They do not establish a finished balance pass or complete campaign playthrough coverage.
+See the [validation record](VALIDATION.md) for automated campaign, Trial and mode coverage. The [current audit](AUDIT.md) records the remaining playtest questions.
 
 ## Remaining acceptance work
 
 | Priority | Area | Evidence required |
 | --- | --- | --- |
-| High | Complete campaign routes | Unupgraded Pip cleared all 18 exits. On the final build Pip also collected all three gems without a death in each new trial. Verify the remaining optional routes and recoveries from each checkpoint. Compare the post-campaign par times with human clears. |
+| High | Optional routes and pacing | A fresh Pip profile cleared all 12 deliveries through the ending. Automated input also cleared all nine Trials and collected all nine gems in the three new deliveries. Verify optional routes and recovery with other couriers. Compare pars and the two Baron fights with human clears. |
+| High | Tekko stock deployment | Identify the stock OS, ABI and launcher. Verify the GBA edition through the stock menu. Measure controls, saves, sound and frame pacing once the target is available. |
 | High | Touch onboarding | Observe a new player moving, flapping, dashing and climbing using the contextual touch hints. Record the first missed cue and whether they recover without opening the guide. |
 | High | Combat balance | Compare Reed’s recovery against each difficulty. Record landed strikes, recovery attempts and ring-out direction across the five-courier roster. Check whether CPU Reed deliberately earns the Skipping Kick refund. |
 | High | Fold transitions | Physically fold and unfold during campaign movement, flight, Brawl, pause, settings, and results; preserve progress and accessible controls. |

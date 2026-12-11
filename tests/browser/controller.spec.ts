@@ -239,3 +239,31 @@ test('Family Challenge accepts a Gale code entered entirely by controller', asyn
   expect(challenge).toEqual({ seed: 27, category: 'gale' });
   expect(errors).toEqual([]);
 });
+
+test('checkpoint restart requires a separate life-spending confirmation', async ({ page }) => {
+  await installPad(page);
+  const errors = await boot(page);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  const journal = () => page.evaluate(() => {
+    const run = (window as any).__game.registry.get('saves').get().run;
+    return { lives: run.lives, returns: run.attempt.checkpointReturns };
+  });
+  const before = await journal();
+  await press(page, BUTTON.start);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Pause'));
+  const openCheckpoint = async () => {
+    await press(page, BUTTON.down);
+    await press(page, BUTTON.confirm);
+    expect(await page.evaluate(() => (window as any).__game.scene.getScene('Pause').menu.items[0].label)).toBe('CANCEL');
+  };
+  await openCheckpoint();
+  await press(page, BUTTON.confirm);
+  expect(await journal()).toEqual(before);
+  await openCheckpoint();
+  await press(page, BUTTON.down);
+  await press(page, BUTTON.confirm);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  expect(await journal()).toEqual({ lives: before.lives - 1, returns: before.returns + 1 });
+  expect(errors).toEqual([]);
+});

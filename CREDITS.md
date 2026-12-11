@@ -28,6 +28,8 @@ The Storm Coat icon, lightning and steam animations, small wing/heart HUD icons 
 
 Music was trimmed, looped and converted to MP3 for browser delivery. No music from the SunnyLand art archives is used.
 
+The GBA edition uses an original Barrelwing tracker loop from the handheld exporter. The GBA and Windows preview packages carry their dependency notices alongside the game.
+
 ## Sound effects
 
 | Pack | Author | Licence |

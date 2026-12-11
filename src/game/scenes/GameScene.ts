@@ -124,13 +124,13 @@ export class GameScene extends Phaser.Scene {
   private deathAt = 0;
   private respawning = false;
   private bossDefeated = false;
+  private bossGlow?: Phaser.GameObjects.Image;
   private exitSprite!: Phaser.GameObjects.Image;
   private exitGlow!: Phaser.GameObjects.Image;
   private projGroup!: Phaser.GameObjects.Group;
   private bossBolts: { sprite: Phaser.Physics.Arcade.Sprite; life: number }[] = [];
   private bgLayers: { sprite: Phaser.GameObjects.TileSprite; factor: number; baseY: number }[] = [];
   private killY = 0;
-  private musicKey: 'forest' | 'factory' | 'storm' = 'forest';
   private resumeRun: RunSnapshot | null = null;
   private collected = new Set<number>();
   private defeated = new Set<number>();
@@ -162,6 +162,7 @@ export class GameScene extends Phaser.Scene {
     this.deathAt = 0;
     this.boss = null;
     this.bossDefeated = false;
+    this.bossGlow = undefined;
     this.spawners = [];
     this.movers = [];
     this.ladderRects = [];
@@ -221,8 +222,7 @@ export class GameScene extends Phaser.Scene {
     this.viewCuller = new ViewCuller(this);
     this.wireEvents();
 
-    this.musicKey = L.music;
-    AudioManager.playMusic(L.music, { fade: 500 });
+    this.playStageMusic(500);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
     this.events.on(Phaser.Scenes.Events.RESUME, this.onResume, this);
     this.game.events.on(Phaser.Core.Events.BLUR, this.saveOnHide);
@@ -840,11 +840,10 @@ export class GameScene extends Phaser.Scene {
       this.fx.shake(0.004, 200);
     }, this);
     this.events.on('boss-defeated', () => this.onBossDefeated(), this);
+    this.events.on('boss-damaged', (hp: number) => { if (hp > 0) this.persistRun(); }, this);
     this.events.on('boss-vulnerable', () => {
       this.hud.toast('▼ STOMP THE BARON!', '#ffe08a', 1500);
-      if (!this.boss) return;
-      const glow = this.add.image(this.boss.x, this.boss.y - 50, 'fx_glow').setTint(0xffe08a).setScale(3).setAlpha(0.5).setDepth(23);
-      this.tweens.add({ targets: glow, alpha: 0.1, scale: 4, duration: 700, yoyo: true, repeat: 2, onComplete: () => glow.destroy() });
+      this.showBossGlow(0xffe08a, 50, 3, 700);
     }, this);
     this.events.on('boss-telegraph', (attack: string) => {
       const labels: Record<string, string> = {
@@ -855,9 +854,7 @@ export class GameScene extends Phaser.Scene {
       };
       this.hud.toast(labels[attack] ?? 'INCOMING!', '#ff9a9a', 800);
       this.fx.flash(0xff3040, 80, 0.1);
-      if (!this.boss) return;
-      const glow = this.add.image(this.boss.x, this.boss.y - 40, 'fx_glow').setTint(0xff5030).setScale(2.4).setDepth(23).setAlpha(0.55);
-      this.tweens.add({ targets: glow, alpha: 0.1, scale: 3.2, duration: 240, yoyo: true, repeat: 2, onComplete: () => glow.destroy() });
+      this.showBossGlow(0xff5030, 40, 2.4, 240);
     }, this);
     this.events.on('boss-phase', (p: number) => {
       this.hud.toast(`PHASE ${p} — THE STORM RISES!`, '#ff9a9a', 1100);
@@ -865,8 +862,35 @@ export class GameScene extends Phaser.Scene {
     }, this);
     this.events.on('boss-enter', () => {
       this.hud.toast('THE STORM BARON', '#ffb0a0', 1400);
-      AudioManager.playMusic('boss', { fade: 400 });
+      this.playStageMusic(400);
     }, this);
+  }
+
+  private showBossGlow(tint: number, offsetY: number, scale: number, duration: number): void {
+    this.clearBossGlow();
+    if (!this.boss || SaveManager.get().settings.reducedMotion) return;
+    const glow = this.add.image(this.boss.x, this.boss.y - offsetY, 'fx_glow')
+      .setTint(tint).setScale(scale).setAlpha(0.55).setDepth(23);
+    this.bossGlow = glow;
+    this.tweens.add({
+      targets: glow, alpha: 0, scale: scale * 1.33, duration,
+      onComplete: () => {
+        this.bossGlow = undefined;
+        glow.destroy();
+      },
+    });
+  }
+
+  private clearBossGlow(): void {
+    if (!this.bossGlow) return;
+    this.tweens.killTweensOf(this.bossGlow);
+    this.bossGlow.destroy();
+    this.bossGlow = undefined;
+  }
+
+  private playStageMusic(fade: number, bossEngaged = this.boss?.engaged): void {
+    const key = this.bossDefeated ? 'storm' : bossEngaged ? 'boss' : this.level.music;
+    AudioManager.playMusic(key, { fade });
   }
 
   // ---------------------------------------------------------------- update
@@ -1293,7 +1317,13 @@ export class GameScene extends Phaser.Scene {
         this.openGate(id);
         this.addScore(150);
         AudioManager.sfx('switch', { volume: 0.5 });
-        this.hud.toast('SOMETHING OPENED…', '#f0c060', 1000);
+        const objective = this.level.delivery?.switchObjective;
+        if (objective?.id === id) {
+          this.hud.toast(objective.opened, '#f0c060', 1500);
+          this.persistRun();
+        } else {
+          this.hud.toast('SOMETHING OPENED…', '#f0c060', 1000);
+        }
       }
       return;
     }
@@ -1387,6 +1417,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private clearTransient(): void {
+    this.clearBossGlow();
     for (const mover of this.movers) mover.reset();
     this.barrels.clear(true, true);
     for (const p of this.bossBolts) p.sprite.destroy();
@@ -1436,6 +1467,7 @@ export class GameScene extends Phaser.Scene {
   continueAfterGameOver(): void { this.continueLevel(); }
 
   private continueLevel(): void {
+    const bossEngaged = this.boss?.engaged;
     this.clearTransient();
     this.gameOver = false;
     this.physics.resume();
@@ -1446,7 +1478,7 @@ export class GameScene extends Phaser.Scene {
     this.attempt.continues++;
     this.deathAt = 0;
     this.persistRun();
-    AudioManager.playMusic(this.musicKey, { fade: 300 });
+    this.playStageMusic(300, bossEngaged);
     this.hud.toast('CONTINUE!', '#f0c060', 900);
   }
 
@@ -1553,12 +1585,12 @@ export class GameScene extends Phaser.Scene {
 
   private onBossDefeated(): void {
     this.bossDefeated = true;
+    this.clearBossGlow();
     this.persistRun();
     this.openGate('escape');
     this.fx.shake(0.01, 1200);
     this.hud.toast('THE AIRSHIP IS FALLING — ESCAPE!', '#ff9a9a', 2600);
-    AudioManager.stopMusic(400);
-    AudioManager.playMusic('storm', { fade: 300 });
+    this.playStageMusic(300);
     // Unlock the exit and add a dramatic escape corridor of rising wind.
     if (this.exitSprite) {
       this.exitGlow.setAlpha(0.8);
@@ -1576,7 +1608,7 @@ export class GameScene extends Phaser.Scene {
     this.persistRun();
     this.inputMgr.reset();
     this.paused = true;
-    this.scene.launch('Pause', { levelId: this.level.id, music: this.musicKey });
+    this.scene.launch('Pause', { levelId: this.level.id });
     this.scene.pause();
   }
 
@@ -1662,7 +1694,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.off(Phaser.Core.Events.BLUR, this.saveOnHide);
     this.game.events.off(Phaser.Core.Events.HIDDEN, this.saveOnHide);
     this.events.off(Phaser.Scenes.Events.RESUME, this.onResume, this);
-    for (const name of ['sfx', 'fx-dust', 'fx-step', 'fx-gust', 'fx-dash', 'fx-defeat', 'fx-shield-break', 'enemy-defeated', 'barrel-smash', 'enemy-projectile', 'boss-barrel', 'boss-bolt', 'boss-gust', 'boss-defeated', 'boss-vulnerable', 'boss-telegraph', 'boss-phase', 'boss-enter']) this.events.removeAllListeners(name);
+    for (const name of ['sfx', 'fx-dust', 'fx-step', 'fx-gust', 'fx-dash', 'fx-defeat', 'fx-shield-break', 'enemy-defeated', 'barrel-smash', 'enemy-projectile', 'boss-barrel', 'boss-bolt', 'boss-gust', 'boss-defeated', 'boss-damaged', 'boss-vulnerable', 'boss-telegraph', 'boss-phase', 'boss-enter']) this.events.removeAllListeners(name);
     this.fx?.destroy();
     this.hud?.destroy();
     for (const s of this.spawners) s.destroy();

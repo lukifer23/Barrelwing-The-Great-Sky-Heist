@@ -220,6 +220,7 @@ test('flagship and rematch warnings match the breath and sweep lanes in both dir
         boss.nextAttack(p.now, p);
         const band = boss.attackBand;
         const breathWarning = band.visible && Math.sign(band.x - boss.x) === direction;
+        const decorativeGlow = Boolean(s.bossGlow?.active);
         p.body.reset(band.x, band.y + 10);
         const before = boss.breathHits(p.body);
         boss.launchAttack(p.now);
@@ -239,13 +240,61 @@ test('flagship and rematch warnings match the breath and sweep lanes in both dir
         boss.launchAttack(p.now);
         const committed = Math.abs(boss.body.center.y - lane) < 3 && Math.sign(boss.body.velocity.x) === direction;
         boss.resetEncounter();
-        return { breathWarning, before, inside, outside, clear, sweepWarning, committed };
+        return { breathWarning, decorativeGlow, before, inside, outside, clear, sweepWarning, committed };
       });
     });
     for (const reading of readings) {
-      expect(reading).toEqual({ breathWarning: true, before: false, inside: true, outside: false,
+      expect(reading).toEqual({ breathWarning: true, decorativeGlow: false, before: false, inside: true, outside: false,
         clear: true, sweepWarning: true, committed: true });
     }
+  }
+  expect(errors).toEqual([]);
+});
+
+test('Baron damage is journaled immediately and Continue keeps the encounter music', async ({ page }) => {
+  const errors = await boot(page);
+  await start(page, 9);
+  const saved = await page.evaluate(() => {
+    const game = (window as any).__game;
+    const scene = game.scene.getScene('Game');
+    scene.boss.makeVulnerable(scene.player.now);
+    scene.boss.takeHit('stomp');
+    const snapshot = JSON.parse(localStorage.getItem('barrelwing.save.v1')!);
+    scene.showGameOver();
+    return snapshot.run.bossHp;
+  });
+  expect(saved).toBe(5);
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('GameOver'));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).__game.scene.isActive('Game'));
+  await expect.poll(() => page.evaluate(() => {
+    const game = (window as any).__game;
+    return game.sound.sounds.filter((sound: any) => sound.isPlaying && sound.key.startsWith('music_')).map((sound: any) => sound.key);
+  })).toEqual(['music_boss']);
+  expect(await page.evaluate(() => (window as any).__game.registry.get('saves').get().run.bossHp)).toBe(5);
+  expect(errors).toEqual([]);
+});
+
+test('delivery switches identify the machinery they opened and survive an immediate reload', async ({ page }) => {
+  const errors = await boot(page);
+  for (const [levelId, id, message] of [
+    [20, 'iona-sorter', 'SORTER REDIRECTED'],
+    [21, 'finch-relay', 'RELAY RESTORED'],
+  ] as const) {
+    await start(page, levelId);
+    const saved = await page.evaluate(({ id, levelId }) => {
+      const game = (window as any).__game;
+      const scene = game.scene.getScene('Game');
+      scene.dangerContact(scene.switches.find((sw: any) => sw.id === id).sprite);
+      const { run } = JSON.parse(localStorage.getItem('barrelwing.save.v1')!);
+      const caption = scene.hud.toastText.text;
+      game.scene.stop('Game');
+      game.scene.start('Game', { levelId, resume: true });
+      return { switches: run.switches, caption };
+    }, { id, levelId });
+    expect(saved.switches).toContain(id);
+    expect(saved.caption).toContain(message);
+    await page.waitForFunction(id => (window as any).__game.scene.getScene('Game').switches.some((sw: any) => sw.id === id && sw.used), id);
   }
   expect(errors).toEqual([]);
 });
