@@ -22,3 +22,11 @@ playwright-report/
 .idea/
 .vscode/
 handheld/gba/generated/
+
+# Private removable-media artifacts
+*.img
+*.img.partial
+*.ddrescue
+*.srm
+*.sav
+*.state

@@ -1,5 +1,7 @@
 # Development handoff
 
+See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
+
 ## 2026-12-11 integration
 
 `main` contains the handheld and release history. Its playable targets are the web game, Android APK, GBA Sky Sprint and an SDL desktop preview of Acorn Trail and Barrel Bridge. The [project audit](AUDIT.md) records the latest changes and playtest priorities.

@@ -1,0 +1,57 @@
+# Linux workstation and Tekko handoff
+
+Use the existing checkout opened in the editor. Check `git rev-parse --show-toplevel` before starting work. Keep all builds under this root. Do not clone another tree for routine testing. The 2026-12-11 branch is `feat/tekko-linux-native`, from main at `b7541e7bb682e6aa7a6c45fafbca3ad482db6a04`.
+
+## Rebuild
+
+Tested on Omarchy 4.6.1 x86-64 with GCC 16.2.1, CMake 4.5.1, SDL 3.4.22, Python 3.14.10, FFmpeg 9.1, rootless Podman 6.2.1, Node 24.24.0 and npm 11.21.3. Check package availability first. On a current matching Arch installation use `sudo pacman -S --needed base-devel git cmake ninja pkgconf python sdl3 ffmpeg libopenmpt podman binutils`. Card inspection used usbutils, util-linux, ddrescue, e2fsprogs, dosfstools, exfatprogs, mtools and squashfs-tools.
+
+```bash
+mise install node@24.24.0
+export PATH="$(mise where node@24.24.0)/bin:$PATH"
+ffmpeg -hide_banner -demuxers | grep -w libopenmpt
+npm ci
+npx playwright install chromium
+npm run typecheck
+npm run check
+bash scripts/check-native.sh
+```
+
+Run the desktop build with `build/native/desktop/barrelwing`. Its optional arguments are the content directory followed by the save directory. The default uses SDL preferences. Never point a verifier at player storage. Use a new child of a real directory. The frontend renders at 480×360 in a letterboxed resizable window. The desktop port covers Acorn Trail and Barrel Bridge only. Cloudvine Drift requires flight and wind support before export.
+
+For GBA, use existing matching SDKs or run these commands once at missing paths.
+
+```bash
+mkdir -p "$HOME/.local/butano" "$HOME/.local/src"
+git clone --depth 1 --branch 21.10.1 https://github.com/GValiente/butano.git "$HOME/.local/butano/butano-21.10.1"
+git clone --depth 1 --branch 0.10.5 https://github.com/mgba-emu/mgba.git "$HOME/.local/src/mgba-0.10.5"
+test "$(git -C "$HOME/.local/src/mgba-0.10.5" rev-parse HEAD)" = 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
+cmake -S "$HOME/.local/src/mgba-0.10.5" -B "$HOME/.local/build/mgba-0.10.5" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DUSE_FFMPEG=OFF
+cmake --build "$HOME/.local/build/mgba-0.10.5" --target mgba_libretro -j4
+podman pull docker.io/devkitpro/devkitarm:20260610
+bash scripts/check-gba.sh
+```
+
+The script uses host GNU nm (binutils 2.47) or ARM_NM, and accepts MGBA_CORE. Keep the complete unique evidence directory. Only the .gba belongs in the game library. See [handheld controls](HANDHELD.md).
+
+## Evidence from this workstation
+
+| Check | Result |
+| --- | --- |
+| Baseline web | Typecheck, build, 28 content, four exporter, 33 deterministic files and 70 production Chromium tests passed |
+| Web after profile fix | Production rebuild and focused progression test passed. It records all 12 completions, checks all nine Trial unlocks and reloads three inserted stages. It does not play all stages. |
+| Browser pilots | Acorn Trail and Barrel Bridge cleared without deaths or Continues. Two soak cycles, no runtime errors. Three Pip Brawls finished. A path change interrupted the following capture. A standalone Fenn easy match passed after relocation. |
+| Native | Release verifiers passed including interrupted journal recovery, protected future save, rapid profile writes, invalid path and retry. X11 software passed. Wayland software sanitizer reported a 128-byte leak with unresolved library frames. Investigate before claiming a clean sanitizer run. |
+| Original Sprint | 252412 bytes, SHA-256 13207f34bc4c84d70648f1d0bdba3cd78b8536262c2a918d73f85b52f708f57f. Different from the supplied baseline hash. Both replays matched. |
+| Updated Sprint | 253008 bytes, SHA-256 637df80182bb75df63880091fadcb378f06da404a098010814d5f2b5ed7bdaf4. Build 1e793cf used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
+| Emulator | mGBA 0.10.5, Python -O. Title, Ready, pause, settled results, identical retry pixels, invalid code and BW1-000V8C, non-silent samples, SRAM reload, corruption, legacy load and sequence wrap. Replay mutation checks passed. |
+| Android | Debug APK assembled with OpenJDK 21, SDK 36 and Build Tools 35.0.0. No physical run. |
+| Tekko | No physical game acceptance yet. Backup in progress at handoff. No curation or installation authorized by this record. |
+
+## Stock software observations
+
+Preliminary read-only analysis of copied partitions found a SquashFS SYSTEM identifying EmuELEC 4.7, glibc 2.36, SDL2 and ARMv7 hard-float ELF32 little-endian RetroArch and EmulationStation executables using /lib/ld-linux-armhf.so.3. A module reports 3.4.39 ARMv7 vermagic. Board, running kernel and physical display remain unconfirmed. Do not select firmware from a volume label or build target string.
+
+The active storage configuration lists /storage/roms/gba with .gba, .zip, .7z and uppercase equivalents. It defaults to libretro mGBA. Confirm per-game overrides, SRAM paths and menu refresh physically. An ARM hard-float libretro core is a candidate for a diagnostic. A general executable loader and PortMaster support are unproven. Do not replace stock cores. No native handheld deployment is verified.
+
+Keep raw media, inventories, restore logs and checksums outside Git. Verify full map coverage, length, matching source and both image hashes, partitions and read-only content before making changes. Prefer a separately approved spare clone. Require explicit working-card and keep-list approval. Preserve BIOS, saves, states, dependencies and metadata. Never use a backup drive as a restore target.
