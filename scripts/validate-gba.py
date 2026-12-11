@@ -351,6 +351,38 @@ def main():
     require(state() == TITLE and game.save() == family, "Challenge cancellation changed SRAM")
     game.power_cycle(family)
     require(game.save() == family and game.number("saved") == score)
+    # The seeded Gale run may set a course record but must leave ordinary Gale untouched.
+    require(struct.unpack_from("<II", family, 256 + 16 + 8) ==
+            ((challenge_seed << 1) + 2, gale_trace[-1]["score"]), "Missing Gale challenge best")
+
+    # Fill a valid v2 ring at the wrap boundary, then finish an ordinary Gale flight.
+    full = bytearray(family)
+    for slot in range(12):
+        struct.pack_into("<II", full, 256 + 16 + slot * 8, 2 * slot + 1, 200 + slot)
+    struct.pack_into("<I", full, 256 + 112, 11)
+    struct.pack_into("<I", full, 256 + 116, zlib.crc32(full[256:256 + 116]))
+    game.power_cycle(bytes(full))
+    game.tap(RIGHT)
+    game.tap(A)
+    require(state() == READY and game.number("class_index") == 1)
+    ordinary_seed = game.number("run_seed")
+    game.tap(A)
+    for _ in range(1200):
+        if state() == OVER:
+            break
+        game.run(1)
+    require(state() == OVER, "Ordinary Gale did not finish")
+    game.run(6)
+    ordinary = game.save()
+    ordinary_score = game.number("score")
+    require(ordinary_score > 0 and struct.unpack_from("<II", ordinary, 136) == (score, ordinary_score))
+    require(ordinary[144:232] == full[272:360], "Unrelated course records changed")
+    require(struct.unpack_from("<III", ordinary, 232) == ((ordinary_seed << 1) + 2, ordinary_score, 0),
+            "Full course ring did not evict slot 11 and wrap")
+    for _ in range(2):
+        game.power_cycle(ordinary)
+        require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
+                (score, ordinary_score), "Ordinary bests changed on cold boot")
     (out / 'replay.json').write_text(json.dumps([
         {'ruleset': 1, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
         {'ruleset': 1, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
@@ -359,7 +391,7 @@ def main():
     elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()
     result = {'romSha256': rom_hash, 'elfSha256': elf_hash, 'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
               'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
-              'wrappedSlotSelected': True}
+              'wrappedSlotSelected': True, 'courseRingWrapped': True, 'ordinaryGaleScore': ordinary_score}
     (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
 
