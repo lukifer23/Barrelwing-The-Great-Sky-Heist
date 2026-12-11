@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.20)
+project(BarrelwingNative LANGUAGES CXX)
+
+find_package(SDL3 CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+set(BARRELWING_CONTENT "${CMAKE_CURRENT_SOURCE_DIR}/../../build/native/content" CACHE PATH "Native content export")
+if(NOT EXISTS "${BARRELWING_CONTENT}/acorn_trail.hpp")
+    message(FATAL_ERROR "Run npm run export:native before building.")
+endif()
+add_library(barrelwing_core STATIC campaign.cpp journal.cpp)
+target_compile_features(barrelwing_core PUBLIC cxx_std_20)
+target_include_directories(barrelwing_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${BARRELWING_CONTENT}")
+target_link_libraries(barrelwing_core PUBLIC Threads::Threads)
+add_executable(barrelwing desktop.cpp)
+target_link_libraries(barrelwing PRIVATE barrelwing_core SDL3::SDL3)
+add_custom_command(TARGET barrelwing POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${BARRELWING_CONTENT}" "$<TARGET_FILE_DIR:barrelwing>/content")
+if(WIN32)
+    add_custom_command(TARGET barrelwing POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:barrelwing>)
+endif()
+
+add_executable(barrelwing_verify verify.cpp)
+target_link_libraries(barrelwing_verify PRIVATE barrelwing_core)
+add_executable(barrelwing_verify_frontend verify_frontend.cpp)
+target_link_libraries(barrelwing_verify_frontend PRIVATE barrelwing_core SDL3::SDL3)
