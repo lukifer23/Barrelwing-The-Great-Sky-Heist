@@ -12,12 +12,17 @@ mkdir "$out" 2>/dev/null || exit 0
 } > "$out/early"
 sync
 (
-    for delay in 5 25; do
+    for delay in 5 25 30; do
         sleep "$delay"
         {
             cat /proc/uptime
             grep -E ' / | /home/player | /sys/kernel/config ' /proc/mounts
-            for item in /sys/class/udc/*/state /sys/class/power_supply/axp20x-usb/online /sys/class/graphics/fb*/name; do
+            for name in glos-setup puppy umtprd; do
+                echo "$name"
+                pidof "$name" || echo inactive
+            done
+            grep -Ei 'appctl|appd|launcher exited|glos-setup|segfault' /var/log/messages 2>/dev/null | tail -c 4096
+            for item in /sys/class/drm/card*-*/status /sys/class/udc/*/state /sys/class/power_supply/axp20x-usb/online /sys/class/graphics/fb*/name; do
                 if [ -r "$item" ]; then echo "$item"; cat "$item"; fi
             done
             for file in /tmp/usb-gadget.log /tmp/umtprd.log /dev/shm/application/launcher.log /dev/shm/application/application.log; do
