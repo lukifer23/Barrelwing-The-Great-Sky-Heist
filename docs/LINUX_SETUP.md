@@ -39,7 +39,7 @@ The script uses host GNU nm (binutils 2.47) or ARM_NM, and accepts MGBA_CORE. Ke
 | Check | Result |
 | --- | --- |
 | Baseline web | Typecheck, build, 28 content, four exporter, 33 deterministic files and 70 production Chromium tests passed |
-| Web after profile fix | Production rebuild and focused progression test passed. It records all 12 completions, checks all nine Trial unlocks and reloads three inserted stages. It does not play all stages. |
+| Web after profile fix | All 71 production Chromium checks passed in 3.1 minutes. The new progression check records all 12 completions, checks all nine Trial unlocks and reloads three inserted stages. It does not play all stages. |
 | Browser pilots | Acorn Trail and Barrel Bridge cleared without deaths or Continues. Two soak cycles, no runtime errors. Three Pip Brawls finished. A path change interrupted the following capture. A standalone Fenn easy match passed after relocation. |
 | Native | Release verifiers passed including interrupted journal recovery, protected future save, rapid profile writes, invalid path and retry. X11 software passed. Wayland software sanitizer reported a 128-byte leak with unresolved library frames. Investigate before claiming a clean sanitizer run. |
 | Original Sprint | 252412 bytes, SHA-256 13207f34bc4c84d70648f1d0bdba3cd78b8536262c2a918d73f85b52f708f57f. Different from the supplied baseline hash. Both replays matched. |
