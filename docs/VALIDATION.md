@@ -3,10 +3,14 @@
 ## December 11 main integration and core review
 
 - Clean Windows install after the dependency reconciliation retained the optional platform packages. The first production run at that dependency baseline passed all 67 browser tests.
+- The review suite passed 28 content checks, four handheld exporter checks and 70 production Chromium tests. A separate packaged-browser run verified the final portrait copy and layout.
 - The core review checks exercise confirmation and cancellation using a virtual pad, immediate journal entries for a real Baron hit and both delivery switches, restored switch state, retained boss music during Continue, and visible attack lanes with reduced motion and mute.
 - Both restart confirmations fit inside the Pause panel at a 390 × 730 CSS-pixel viewport in the packaged web build with external network requests blocked.
 - Independent keyboard routes with unupgraded Pip collected all three gems and cleared each new delivery without deaths or Continues. Per-stage traces and screenshots are under `artifacts/routes/2026-12-11T17-30-48.128Z-jRHoEO`. The earlier continuous campaign and Trial acceptance is recorded below.
+- A new Pip campaign cleared all 12 deliveries through the Ending. The pilot bought the first vitality upgrade and recruited Clover. It recorded two deaths in Barrel Bridge, five and one Continue in Airstream Assembly, and two deaths on the flagship. The run used ordinary input and recorded zero runtime errors. Evidence is under `artifacts/campaign/2026-12-11T17-33-27.888Z-TH7u33`.
+- A short lifecycle sweep opened all 21 stages with ordinary movement. It recorded zero runtime errors, one enemy and one resume handler per visit, and post-GC JavaScript heap between 7.92 and 9.86 MiB. Evidence is under `artifacts/soak/2026-12-11T17-38-26.362Z-a2HsI3`.
 - FFmpeg successfully decoded all 24 bundled audio files. Browser audio-state tests verify track selection and mute. Hardware audibility, the current Android install, and the Tekko stock launcher are pending.
+- The refreshed web ZIP and local Android APK contain identical game JavaScript. The APK passed v2 signature verification and matches the preceding local APK's certificate. The local downloads and checksums are under `artifacts/core-review-release`. [Hosted checks for the packaged source](https://github.com/lukifer23/Barrelwing-The-Great-Sky-Heist/actions/runs/48838362588)
 
 ## December 11 package checks
 
