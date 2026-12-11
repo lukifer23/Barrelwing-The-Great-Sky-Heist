@@ -2,7 +2,7 @@ import { FLIGHT, PHYSICS } from '../../config';
 import { SPRINT_CLASSES, type SprintClass } from '../sprint';
 import { SprintCourse, type CourseGate } from './course';
 
-export const SPRINT_RULESET = 1;
+export const SPRINT_RULESET = 2;
 const FIXED = 4096;
 const TICK = Math.floor(FIXED / 60);
 const round = (raw: number) => Math.floor((raw + FIXED / 2) / FIXED);
@@ -14,7 +14,7 @@ export interface RunGate extends CourseGate {
   passed: boolean;
 }
 
-/** BW1 simulation. Positions are in 1/4096 world units and inputs are sampled at 60 Hz. */
+/** BW1 seed format, solid gate simulation. Positions are in 1/4096 world units and inputs are sampled at 60 Hz. */
 export class SprintRun {
   tick = 0;
   rawY = 132 * FIXED;
@@ -54,11 +54,12 @@ export class SprintRun {
   step(flap: boolean): { flapped: boolean; hit: boolean; acorns: number } {
     const event = { flapped: false, hit: false, acorns: 0 };
     if (this.hearts === 0) return event;
-    const speed = this.speed;
+    const speed = this.category === 'classic'
+      ? Math.min(this.speed, 62 + Math.floor(this.elapsedMs / 150)) : this.speed;
     const previousMs = this.elapsedMs;
     this.tick++;
     const elapsed = this.elapsedMs;
-    this.rawDistance += Math.floor(speed * FIXED / 60);
+    let travel = Math.floor(speed * FIXED / 60);
     this.rawVelocity = Math.min(PHYSICS.maxFall * FIXED, this.rawVelocity + FLIGHT.gravity * TICK);
     if (flap && elapsed - this.lastFlapMs >= FLIGHT.minFlapGapMs) {
       this.rawVelocity = Math.max(FLIGHT.maxRise * FIXED, this.rawVelocity + FLIGHT.flapImpulse * FIXED);
@@ -70,19 +71,34 @@ export class SprintRun {
     const clamped = clamp(this.rawY, 80 * FIXED, 236 * FIXED);
     if (this.rawY !== clamped) { this.rawY = clamped; this.rawVelocity = 0; }
     this.protectionMs = Math.max(0, this.protectionMs - (elapsed - previousMs));
-    const y = round(this.rawY);
+    // Resolve the leading face before applying camera movement. Invincibility
+    // prevents repeat damage, but never allows movement through solid walls.
     for (const gate of this.gates) {
-      const x = round(gate.x * FIXED - this.rawDistance);
-      if (!gate.passed && x <= 88) { gate.passed = true; this.passes++; }
-      if (!this.protectionMs && x > 88 && x < 136) {
-        const half = Math.floor(gate.gapH / 2);
-        if (y - 21 < gate.gapY - half - 3 || y - 3 > gate.gapY + half + 3) {
+      const x = gate.x * FIXED - this.rawDistance;
+      if (x <= 88 * FIXED || x - travel >= 136 * FIXED) continue;
+      const half = Math.floor(gate.gapH / 2);
+      const top = (gate.gapY - half + 21) * FIXED;
+      const bottom = (gate.gapY + half + 3) * FIXED;
+      if (this.rawY < top || this.rawY > bottom) {
+        if (!this.protectionMs) {
           this.hearts--;
           this.protectionMs = PHYSICS.hurtIFramesMs;
           event.hit = true;
-          if (this.hearts === 0) break;
+        }
+        if (x >= 136 * FIXED) travel = x - 136 * FIXED;
+        else {
+          this.rawY = clamp(this.rawY, top, bottom);
+          this.rawVelocity = 0;
         }
       }
+      break;
+    }
+    this.rawDistance += travel;
+    const y = round(this.rawY);
+    for (const gate of this.gates) {
+      if (!this.hearts) break;
+      const x = gate.x * FIXED - this.rawDistance;
+      if (!gate.passed && x <= 88 * FIXED) { gate.passed = true; this.passes++; }
       for (let i = gate.acorns.length - 1; i >= 0; i--) {
         const acorn = gate.acorns[i];
         const acornX = round(acorn.x * FIXED - this.rawDistance);

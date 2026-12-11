@@ -94,6 +94,15 @@ namespace
 
     sprint_class current_class = classes[0];
     int class_index = 0;
+    enum mode { classic, gale, practice, family };
+    int selection = classic;
+    bool training = false;
+    int buffered_flap = 0;
+    int blocked = 0;
+    volatile int missed_frames = 0;
+    volatile int peak_play_ticks = 0;
+    int cached_top[gate_pool] = {};
+    int cached_bottom[gate_pool] = {};
     bool challenge_mode = false;
     uint32_t run_seed = 0;
 
@@ -111,6 +120,7 @@ namespace
     int last_hud_score = -1;
     int last_hud_distance = -1;
     int last_hud_hearts = -1;
+    int last_blocked = 0;
 
     gate_runtime gates[gate_pool];
     int gate_count = 0;
@@ -150,11 +160,20 @@ namespace
         return value < current_class.top_speed ? value : current_class.top_speed;
     }
 
+    int scroll_speed()
+    {
+        if(training) return 55;
+        // Keep authored gate spacing while giving Classic a longer runway.
+        const int ramp = 62 + elapsed_ms / 150;
+        const int normal = speed_for_elapsed();
+        return class_index == classic && ramp < normal ? ramp : normal;
+    }
+
     void refresh_heart_visibility()
     {
         for(int i = 0; i < 3; ++i)
         {
-            heart_sprites[i].set_visible(current_state == state::playing || current_state == state::paused || current_state == state::ready ? i < hearts : false);
+            heart_sprites[i].set_visible(!training && i < hearts && (current_state == state::playing || current_state == state::paused || current_state == state::ready));
         }
     }
 
@@ -196,25 +215,47 @@ namespace
             : class_index == 0 ? saved.classic_best : saved.gale_best;
     }
 
+    // The shared 8x16 font uses palette indices 12 and 14 for outline and ink.
+    alignas(4) constexpr bn::color accent_colors[16] = {
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, bn::color(6, 3, 1), {}, bn::color(31, 26, 5), {}
+    };
+    constexpr bn::sprite_palette_item accent(accent_colors, bn::bpp_mode::BPP_4);
+
+    void highlight(const bn::string_view& line, int y)
+    {
+        auto normal = text_generator.palette_item();
+        text_generator.set_palette_item(accent);
+        write_text(line, y);
+        text_generator.set_palette_item(normal);
+    }
+
     void render_title()
     {
         pip->set_visible(true);
-        pip->set_position(-94, -38);
+        pip->set_position(-92, -30 + selection * 17);
         text_sprites.clear();
         text_generator.set_center_alignment();
-        write_text("BARRELWING", -66);
-        write_text("SKY SPRINT", -50);
-        write_text("THE GREAT SKY HEIST", -36);
-        bn::string<32> class_line;
-        class_line.append("<  ");
-        class_line.append(current_class.label);
-        class_line.append("  >");
-        write_text(class_line, -14);
-        write_text("A / START  LAUNCH", 2);
-        write_text("B  FAMILY CHALLENGE", 18);
-        write_text("DPAD  CHOOSE CLASS", 34);
-        write_text("BEST " + bn::to_string<16>(saved.classic_best) + " / " + bn::to_string<16>(saved.gale_best), 54);
-        write_text("START PAUSES", 70);
+        write_text("BARRELWING", -67);
+        write_text("SKY SPRINT", -52);
+        constexpr const char* names[] = { "CLASSIC", "GALE", "PRACTICE", "FAMILY CHALLENGE" };
+        for(int i = 0; i < 4; ++i)
+        {
+            const int y = -30 + i * 17;
+            if(i == selection)
+            {
+                bn::string<32> line(">  ");
+                line.append(names[i]);
+                line.append("  <");
+                highlight(line, y);
+            }
+            else write_text(names[i], y);
+        }
+        if(selection == classic) write_text("3 HEARTS   BEST " + bn::to_string<48>(saved.classic_best), 44);
+        else if(selection == gale) write_text("FAST / 1 HEART   BEST " + bn::to_string<48>(saved.gale_best), 44);
+        else if(selection == practice) write_text("SLOW / WIDE GAPS / NO SCORE", 44);
+        else write_text("RACE A FRIEND'S CODE", 44);
+        highlight("DPAD  CHOOSE     A  SELECT", 60);
+        write_text("TEKKO EXIT  SELECT + START", 72);
     }
 
     void render_code_entry()
@@ -227,10 +268,12 @@ namespace
         code.append("BW1-");
         for(int i = 0; i < 6; ++i)
         {
+            if(i == code_cursor) code.append("[");
             code.append(code_chars[i]);
+            if(i == code_cursor) code.append("]");
         }
-        write_text(code, -22);
-        write_text("CHAR " + bn::to_string<24>(code_cursor + 1) + " / 6", 0);
+        highlight(code, -22);
+        write_text("CHAR " + bn::to_string<48>(code_cursor + 1) + " / 6", 0);
         write_text("UP/DOWN LETTER", 20);
         write_text("LEFT/RIGHT MOVE", 36);
         write_text("A CONFIRM   B BACK", 52);
@@ -244,20 +287,22 @@ namespace
     {
         text_sprites.clear();
         text_generator.set_center_alignment();
-        write_text(current_class.label, -42);
-        write_text(challenge_mode ? "FAMILY CHALLENGE" : "READY", -25);
-        write_text(run_code(), -8);
-        write_text("A  FLAP   START  LAUNCH", 12);
-        write_text("B  BACK TO TITLE", 30);
+        highlight(training ? "PRACTICE" : current_class.label, -42);
+        if(training) write_text("NO SCORE / ENDLESS TRIES", -25);
+        else write_text(run_code(), -25);
+        write_text("FLY THROUGH THE GAPS", -8);
+        write_text("TAP A TO RISE / LET GO TO FALL", 12);
+        highlight("A  FLY   B  BACK", 30);
     }
 
     void render_pause()
     {
         text_sprites.clear();
         text_generator.set_center_alignment();
-        write_text("PAUSED", -40);
+        highlight("PAUSED", -40);
         write_text("A / START  RESUME", 0);
-        write_text("B  TITLE", 18);
+        write_text("B  QUIT TO TITLE", 18);
+        highlight("TEKKO EXIT  SELECT + START", 48);
     }
 
     void render_over()
@@ -266,9 +311,9 @@ namespace
         text_generator.set_center_alignment();
         write_text(challenge_mode ? "CHALLENGE OVER" : "SPRINT OVER", -66);
         write_text(current_class.label, -48);
-        write_text("SCORE " + bn::to_string<16>(score), -26);
-        write_text("DISTANCE " + bn::to_string<16>(distance.round_integer()) + "m", -10);
-        write_text("COURSE BEST " + bn::to_string<24>(saved.challenge_best(run_seed, class_index)), 8);
+        write_text("SCORE " + bn::to_string<48>(score), -26);
+        write_text("DISTANCE " + bn::to_string<48>(distance.round_integer()) + "m", -10);
+        write_text("COURSE BEST " + bn::to_string<48>(saved.challenge_best(run_seed, class_index)), 8);
         write_text(run_code(), 25);
         write_text("A  PLAY AGAIN", 45);
         write_text("B  TITLE", 62);
@@ -278,23 +323,35 @@ namespace
     {
         text_sprites.clear();
         text_generator.set_left_alignment();
-        text_generator.generate(-112, -72, "SCORE " + bn::to_string<16>(score), text_sprites);
+        if(training || blocked)
+        {
+            text_generator.set_center_alignment();
+            if(training) highlight("PRACTICE   START  PAUSE", -70);
+            else highlight("BLOCKED", -72);
+            if(blocked) highlight(blocked > 0 ? "TAP A TO CLIMB" : "LET GO TO DROP", 70);
+            else write_text("TAP A TO FLY THROUGH GAPS", 70);
+            return;
+        }
+        text_generator.generate(-112, -72, "SCORE " + bn::to_string<48>(score), text_sprites);
         text_generator.set_right_alignment();
-        text_generator.generate(112, -72, "BEST " + bn::to_string<16>(current_best()), text_sprites);
+        text_generator.generate(112, -72, "BEST " + bn::to_string<48>(current_best()), text_sprites);
         text_generator.set_center_alignment();
         text_generator.generate(0, -72, current_class.label, text_sprites);
         text_generator.set_left_alignment();
-        text_generator.generate(-112, 72, bn::to_string<16>(distance.round_integer()) + "m", text_sprites);
+        text_generator.generate(-112, 72, bn::to_string<48>(distance.round_integer()) + "m", text_sprites);
         text_generator.set_right_alignment();
-        text_generator.generate(112, 72, "GATES " + bn::to_string<16>(passed_count), text_sprites);
+        text_generator.generate(112, 72, "GATES " + bn::to_string<48>(passed_count), text_sprites);
     }
 
     void reset_run(bool challenge, uint32_t seed, int selected_class)
     {
         challenge_mode = challenge;
+        training = !challenge && selection == practice;
+        buffered_flap = blocked = 0;
         run_seed = seed;
         class_index = selected_class;
         current_class = classes[class_index];
+        if(training) current_class.gap_min = current_class.gap_max = 100;
         sprint_course.reset(seed);
         player_y = 132;
         player_velocity = 0;
@@ -393,15 +450,28 @@ namespace
             const bool visible = x > -screen_width / 2 - 17 && x < screen_width / 2 + 17;
             gate_tops[i].set_visible(visible && top_height > 0);
             gate_bottoms[i].set_visible(visible && bottom_height > 0);
+            if(!visible)
+            {
+                for(int j = 0; j < 3; ++j) acorn_sprites[i * 3 + j].set_visible(false);
+                continue;
+            }
             if(top_height > 0)
             {
                 gate_tops[i].set_position(x, screen_y(top_height / 2));
-                gate_tops[i].set_scale(bn::fixed(17) / 32, bn::fixed(top_height) / 128);
+                if(cached_top[i] != top_height)
+                {
+                    cached_top[i] = top_height;
+                    gate_tops[i].set_scale(bn::fixed(17) / 32, bn::fixed(top_height) / 128);
+                }
             }
             if(bottom_height > 0)
             {
                 gate_bottoms[i].set_position(x, screen_y(gap_bottom + bottom_height / 2));
-                gate_bottoms[i].set_scale(bn::fixed(17) / 32, bn::fixed(bottom_height) / 128);
+                if(cached_bottom[i] != bottom_height)
+                {
+                    cached_bottom[i] = bottom_height;
+                    gate_bottoms[i].set_scale(bn::fixed(17) / 32, bn::fixed(bottom_height) / 128);
+                }
             }
             for(int j = 0; j < 3; ++j)
             {
@@ -419,10 +489,13 @@ namespace
 
     void update_hud()
     {
-        if(last_hud_score != score || last_hud_distance != distance.round_integer() || last_hud_hearts != hearts)
+        if(last_hud_hearts != hearts || last_blocked != blocked ||
+           (!training && !blocked && frame_counter % 6 == 0 &&
+            (last_hud_score != score || last_hud_distance != distance.round_integer())))
         {
             last_hud_score = score;
             last_hud_distance = distance.round_integer();
+            last_blocked = blocked;
             last_hud_hearts = hearts;
             render_hud();
             refresh_heart_visibility();
@@ -465,7 +538,7 @@ namespace
         {
             return;
         }
-        --hearts;
+        if(!training) --hearts;
         invulnerable_ms = 1200;
         bn::sound_items::hurt.play(0.6);
         refresh_heart_visibility();
@@ -473,20 +546,21 @@ namespace
 
     void update_playing(bool flap_pressed)
     {
-        const int speed = speed_for_elapsed();
+        const int speed = scroll_speed();
         const bn::fixed frame = bn::fixed(1) / 60;
         const int previous_elapsed_ms = elapsed_ms;
         ++frame_counter;
         elapsed_ms = int(int64_t(frame_counter) * 1000 / 60);
-        const bn::fixed travelled = bn::fixed(speed) / 60;
-        distance += travelled;
+        bn::fixed travelled = bn::fixed(speed) / 60;
         player_velocity += bn::fixed(physics_gravity).safe_multiplication(frame);
         if(player_velocity > bn::fixed(max_fall))
         {
             player_velocity = bn::fixed(max_fall);
         }
-        if(flap_pressed && elapsed_ms - last_flap_ms >= flap_cooldown_ms)
+        if(flap_pressed) buffered_flap = 5;
+        if(buffered_flap && elapsed_ms - last_flap_ms >= flap_cooldown_ms)
         {
+            buffered_flap = 0;
             player_velocity += bn::fixed(flap_impulse);
             if(player_velocity < bn::fixed(-250))
             {
@@ -495,6 +569,7 @@ namespace
             last_flap_ms = elapsed_ms;
             bn::sound_items::flap.play(0.45);
         }
+        if(buffered_flap) --buffered_flap;
         player_y += player_velocity.safe_multiplication(frame);
         if(player_y < bn::fixed(player_min_y))
         {
@@ -511,31 +586,47 @@ namespace
             invulnerable_ms -= elapsed_ms - previous_elapsed_ms;
         }
 
+        // Resolve solid faces before scrolling any entity. Damage cooldown
+        // suppresses only the heart loss, never the collision response.
+        blocked = 0;
+        for(int i = 0; i < gate_count; ++i)
+        {
+            const gate_runtime& gate = gates[i];
+            if(gate.x <= 88 || gate.x - travelled >= 136) continue;
+            const int top = gate.gap_y - gate.gap_h / 2 + 21;
+            const int bottom = gate.gap_y + gate.gap_h / 2 + 3;
+            if(player_y < top || player_y > bottom)
+            {
+                hit_player();
+                if(gate.x >= 136)
+                {
+                    travelled = gate.x - 136;
+                    blocked = player_y > bottom ? 1 : -1;
+                }
+                else
+                {
+                    player_y = player_y < top ? top : bottom;
+                    player_velocity = 0;
+                }
+            }
+            break;
+        }
+        distance += travelled;
+        if(!hearts)
+        {
+            score = distance.round_integer() / 6 + acorn_score;
+            finish_run();
+            return;
+        }
         const int player_int_y = player_y.round_integer();
         for(int i = 0; i < gate_count; ++i)
         {
             gate_runtime& gate = gates[i];
             gate.x -= travelled;
-            const int gate_x = gate.x.round_integer();
-            if(!gate.passed && gate_x <= 88)
+            if(!gate.passed && gate.x <= 88)
             {
                 gate.passed = true;
                 ++passed_count;
-            }
-            if(gate_x > 88 && gate_x < 136)
-            {
-                const int gap_top = gate.gap_y - gate.gap_h / 2;
-                const int gap_bottom = gate.gap_y + gate.gap_h / 2;
-                if(player_int_y - 24 + 3 < gap_top - 3 || player_int_y - 3 > gap_bottom + 3)
-                {
-                    hit_player();
-                    if(hearts == 0)
-                    {
-                        score = distance.round_integer() / 6 + acorn_score;
-                        finish_run();
-                        return;
-                    }
-                }
             }
             if(gate.has_acorns)
             {
@@ -559,14 +650,7 @@ namespace
         ensure_gates();
         score = distance.round_integer() / 6 + acorn_score;
         pip->set_position(screen_x(bn::fixed(player_x)), screen_y(player_int_y) - assets::pip_feet_from_center);
-        if(invulnerable_ms > 0 && (frame_counter / 4) % 2 == 0)
-        {
-            pip->set_visible(false);
-        }
-        else
-        {
-            pip->set_visible(true);
-        }
+        pip->set_visible(true);
         if(elapsed_ms - last_flap_ms < 140)
         {
             pip->set_tiles(bn::sprite_items::pip.tiles_item(), 14);
@@ -680,18 +764,22 @@ namespace
 
     void handle_title()
     {
-        if(bn::keypad::left_pressed() || bn::keypad::right_pressed())
+        const bool next = bn::keypad::right_pressed() || bn::keypad::down_pressed();
+        const bool prev = bn::keypad::left_pressed() || bn::keypad::up_pressed();
+        if(next != prev)
         {
-            class_index = 1 - class_index;
-            current_class = classes[class_index];
+            selection = (selection + (next ? 1 : 3)) % 4;
             bn::sound_items::ui_confirm.play(0.3);
             render_title();
+            return;
         }
-        if(bn::keypad::a_pressed() || bn::keypad::start_pressed())
+        const bool confirm = bn::keypad::a_pressed() || bn::keypad::start_pressed();
+        if(confirm && selection != family)
         {
+            class_index = selection == gale ? gale : classic;
             begin_normal();
         }
-        else if(bn::keypad::b_pressed())
+        else if(bn::keypad::b_pressed() || (confirm && selection == family))
         {
             hide_all_game_sprites();
             current_state = state::code_entry;
@@ -848,8 +936,19 @@ int main()
                 render_title();
                 break;
         }
-        bn::bg_palettes::set_fade_intensity(current_state == state::playing ? bn::fixed(0) : bn::fixed(0.55));
+        static state previous = state::over;
+        if(previous != current_state)
+        {
+            bn::bg_palettes::set_fade_intensity(current_state == state::playing ? bn::fixed(0) : bn::fixed(0.65));
+            previous = current_state;
+        }
         bn::core::update();
+        if(current_state == state::playing)
+        {
+            missed_frames = missed_frames + bn::core::last_missed_frames();
+            const int ticks = bn::core::last_cpu_ticks();
+            if(ticks > peak_play_ticks) peak_play_ticks = ticks;
+        }
         (void) system_random.get();
     }
 }

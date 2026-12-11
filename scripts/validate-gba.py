@@ -150,13 +150,16 @@ class Emulator:
                 output.extend((red, green, blue))
         path.write_bytes(f'P6\n{width} {height}\n255\n'.encode() + output)
         colors = len(set(zip(output[0::3], output[1::3], output[2::3])))
-        # Menu text is white. Results has only 16 colors once sprites disappear.
+        # Verify white instructions and the gold selection in their own bands.
         require(colors >= 16, path)
         bands = {"results": [14, 32, 54, 70, 88, 105, 125, 142],
-                 "ready": [38, 55, 72, 92, 110], "invalid": [150], "pause": [40, 80, 98]}
+                 "ready": [38, 55, 72, 92, 110], "title": [13,28,50,67,84,101,124,140,152], "invalid": [150], "pause": [40, 80, 98]}
         for center in bands.get(path.stem, []):
             band = output[(center - 5)*720:(center + 6)*720]
-            require(sum(min(band[i:i+3]) >= 245 for i in range(0, len(band), 3)) >= 20, (path, center))
+            gold = (path.stem, center) in {("ready", 38), ("ready", 110), ("pause", 40), ("title", 50), ("title", 140)}
+            pixels = zip(band[::3], band[1::3], band[2::3])
+            count = sum(r >= 245 and g >= 190 and b < 80 if gold else min(r, g, b) >= 245 for r, g, b in pixels)
+            require(count >= 20, (path, center, count))
         return colors
 
     def gate_list(self):
@@ -209,7 +212,7 @@ def pilot(game, trace, limit):
         prediction = next((gate for gate in gates if gate[0] > 88), None)
         target = 143 if prediction is None else prediction[1] + 9
         remaining = elapsed - game.number('last_flap_ms')
-        tap = remaining >= 150 and y + max(0, speed_y) * 0.12 > target + 4
+        tap = remaining >= 150 and y + max(0, speed_y) * 0.04 > target + 4
         game.advance(trace, *([A] if tap and A not in game.keys else []))
         if game.number('passed_count') >= 33:
             break
@@ -310,7 +313,43 @@ def main():
     game.power_cycle(bytes(wrap))
     require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) == (123, 456))
     game.power_cycle(sram)
+    game.tap(DOWN)
+    game.screenshot(out / 'gale-menu.ppm')
+    game.tap(DOWN)
+    game.screenshot(out / 'practice-menu.ppm')
+    game.tap(A)
+    require(state() == READY)
+    game.tap(A)
+    game.run(600)
+    game.screenshot(out / "practice-play.ppm")
+    require(state() == PLAY and game.number('passed_count') == 0 and game.save() == sram)
+    stopped = game.number('distance')
+    game.run(100)
+    require(state() == PLAY and game.number('distance') == stopped, 'Practice crossed a solid gate')
+    game.screenshot(out / 'blocked.ppm')
+    # Recover with input and run beyond the reported two-minute session.
+    practice_start = game.number('frame_counter')
+    for _ in range(9000):
+        gates = game.gate_list()
+        target = next((g[1] for g in gates if g[0] > 88), 132) + 13
+        y = game.number('player_y') / 4096
+        v = game.number('player_velocity') / 4096
+        ready = game.number('elapsed_ms') - game.number('last_flap_ms') >= 150
+        tap = ready and y + max(0, v) * 0.04 > target and A not in game.keys
+        game.run(1, *([A] if tap else []))
+    practice_gates = game.number('passed_count')
+    practice_frames = game.number('frame_counter') - practice_start
+    require(practice_frames == 9000 and practice_gates > 40 and game.save() == sram,
+            (practice_frames, practice_gates, 'Practice progression or persistence failed'))
+    game.screenshot(out / 'practice-end.ppm')
+    game.tap(START)
+    require(state() == PAUSE)
     game.tap(B)
+    require(state() == TITLE and game.save() == sram)
+    game.tap(DOWN)
+    game.screenshot(out / 'family-menu.ppm')
+    game.tap(A)
+    require(state() == CODE)
     for _ in range(6):
         game.tap(A)
     require(state() == CODE)
@@ -343,6 +382,9 @@ def main():
         game.advance(gale_trace)
     require(state() == OVER and game.number('hearts') == 0)
     game.run(6)
+    missed = game.number('missed_frames')
+    require(missed == 0, f'Missed {missed} gameplay refreshes')
+    peak_ticks = game.number('peak_play_ticks')
     family = game.save()
     require(struct.unpack_from("<II", family, 264) == (score, 0))
     game.tap(A)
@@ -353,7 +395,7 @@ def main():
     require(game.save() == family and game.number("saved") == score)
     # The seeded Gale run may set a course record but must leave ordinary Gale untouched.
     require(struct.unpack_from("<II", family, 256 + 16 + 8) ==
-            ((challenge_seed << 1) + 2, gale_trace[-1]["score"]), "Missing Gale challenge best")
+            (0x80000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
 
     # Fill a valid v2 ring at the wrap boundary, then finish an ordinary Gale flight.
     full = bytearray(family)
@@ -372,26 +414,28 @@ def main():
             break
         game.run(1)
     require(state() == OVER, "Ordinary Gale did not finish")
+    require(game.number('passed_count') == 0, 'Missed gate counted as passed')
     game.run(6)
     ordinary = game.save()
     ordinary_score = game.number("score")
     require(ordinary_score > 0 and struct.unpack_from("<II", ordinary, 136) == (score, ordinary_score))
     require(ordinary[144:232] == full[272:360], "Unrelated course records changed")
-    require(struct.unpack_from("<III", ordinary, 232) == ((ordinary_seed << 1) + 2, ordinary_score, 0),
+    require(struct.unpack_from("<III", ordinary, 232) == (0x80000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
             "Full course ring did not evict slot 11 and wrap")
     for _ in range(2):
         game.power_cycle(ordinary)
         require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
                 (score, ordinary_score), "Ordinary bests changed on cold boot")
     (out / 'replay.json').write_text(json.dumps([
-        {'ruleset': 1, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
-        {'ruleset': 1, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
+        {'ruleset': 2, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
+        {'ruleset': 2, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
     rom_hash = hashlib.sha256(Path(config.rom).read_bytes()).hexdigest()
     elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()
     result = {'romSha256': rom_hash, 'elfSha256': elf_hash, 'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
               'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
-              'wrappedSlotSelected': True, 'courseRingWrapped': True, 'ordinaryGaleScore': ordinary_score}
+              'practiceFrames': practice_frames, 'practiceGates': practice_gates,
+              'missedFramesSinceBoot': missed, 'peakPlayTicksSinceBoot': peak_ticks, 'wrappedSlotSelected': True, 'courseRingWrapped': True, 'ordinaryGaleScore': ordinary_score}
     (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
 

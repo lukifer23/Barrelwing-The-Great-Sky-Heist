@@ -137,3 +137,24 @@ test('persistent object IDs survive unrelated authored insertions', async () => 
     assert.deepEqual(after.slice(1), before);
   }
 });
+
+test('Classic starts gently and a solid gate stops travel even during protection', async () => {
+  const { SprintRun } = await import('../src/game/data/sprint/run');
+  const run = new SprintRun(323245, 'classic');
+  for (let i = 0; i < 240; ++i) run.step(false);
+  assert.equal(run.hearts, 3);
+  assert.ok(run.distance < 320);
+  for (let i = 0; i < 150 && run.hearts === 3; ++i) run.step(false);
+  assert.equal(run.hearts, 2);
+  const stopped = run.rawDistance;
+  assert.equal(run.gates[0].x - run.distance, 136);
+  for (let i = 0; i < 45; ++i) run.step(false);
+  assert.equal(run.rawDistance, stopped);
+  assert.equal(run.passes, 0);
+  assert.equal(run.hearts, 2);
+  for (let i = 0; i < 160 && run.passes === 0; ++i) {
+    run.step(run.y + Math.max(0, run.velocity) * 0.04 > run.gates[0].gapY + 13);
+  }
+  assert.equal(run.passes, 1);
+  assert.ok(run.rawDistance > stopped);
+});
