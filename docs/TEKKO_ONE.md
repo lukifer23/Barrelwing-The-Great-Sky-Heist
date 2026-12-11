@@ -16,6 +16,10 @@ Run `python3 scripts/watch-tekko-usb.py` before connecting the booted console by
 
 The copied SYSTEM includes ConnMan, a CDC Ethernet driver and an MT7601U module. Kernel compatibility, hardware support and network services remain unverified. No adbd, sshd, dropbear or smbd executable was identified there. A network adapter alone cannot provide remote play or deployment. Keep local mGBA automation as the fast test path and use the [vendor card workflow](https://thetekko.com/pages/help-center) for confirmed transfers.
 
+On 2026-12-11 the player reported booting with a USB-C to USB-A cable attached to OTG. Linux showed no new USB device, network adapter, serial device or disk during a 35-second watch. The earlier disconnect belonged to the ejected card reader. Repeat at the launcher with a cable verified for file transfer. Check whether Network Settings shows a connected interface.
+
+The copied firmware includes a USB import script that expects external storage connected to the console. It can overwrite matching files without backup and change the ROM directory mapping. Do not run it for a routine update. Its presence does not establish that the console can present itself as a peripheral to the laptop.
+
 ## What the stock image tells us
 
 The copied system identifies itself as EmuELEC 4.7. EmulationStation lists the GBA folder at `/storage/roms/gba` and accepts lowercase .gba. RetroArch with mGBA is the default. Other cores are listed. The first launch log confirms mGBA, 640×480 output and micro_gamepad. That profile maps Select to hotkey and Start to exit. The physical panel resolution and successful exit remain unverified. Multiple controller profiles are present. Preserve the stock bindings.
