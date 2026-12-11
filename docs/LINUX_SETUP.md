@@ -46,7 +46,7 @@ The script uses host GNU nm (binutils 2.47) or ARM_NM, and accepts MGBA_CORE. Ke
 | Updated Sprint | 253020 bytes, SHA-256 263dde1fbd7657e1369e64e961c17bbe4a6869eb3fe22be853835f1b7b548aaf. Build 283e9ad used devkitARM 16.1.0, Butano 67afc034335e2aa873091c6da20d9568984b8d0b. Classic 2942 frames, 34 gates, 34 acorns, 1967. Gale 2849 frames, 33 gates, 40 acorns, 2352. |
 | Emulator | mGBA 0.10.5, Python -O. Title, Ready, pause, settled results, identical retry pixels, invalid code and BW1-000V8C, non-silent samples, SRAM reload, corruption, legacy load and sequence wrap. Replay mutation checks passed. |
 | Android | Debug APK assembled with OpenJDK 21, SDK 36 and Build Tools 35.0.0. No physical run. |
-| Tekko | No physical game acceptance yet. Backup in progress at handoff. No curation or installation authorized by this record. |
+| Tekko | Two matching whole-card backup files, approved game-only cleanup and ROM installation completed. Read-back passed. Physical game acceptance and clone restore remain untested. |
 
 ## Stock software observations
 

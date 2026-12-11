@@ -1,10 +1,10 @@
 # Tekko One testing
 
-## Which game is on the card?
+## Installed game
 
-The install candidate is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
+The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
 
-The emulator-tested ROM is 253,020 bytes. A clean build and an incremental build produced identical bytes. See [Linux evidence](LINUX_SETUP.md) for the digest and commands. This page records preparation for the first physical test. It does not certify installation or physical performance.
+The emulator-tested ROM is 253,020 bytes. A clean build and an incremental build produced identical bytes. See [Linux evidence](LINUX_SETUP.md) for the digest and commands. The approved stock-card installation passed read-back verification after a read-only remount. The packaged ROM, icon and appended GBA launcher entry matched, and all expected remaining file paths were present. The USB reader was safely powered off. A console boot, physical controls, sound, display and SRAM persistence still require hands-on testing. Legacy list entries may remain visible until the launcher refreshes.
 
 ## What the stock image tells us
 
