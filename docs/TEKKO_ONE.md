@@ -50,3 +50,17 @@ An OS partition label alone cannot identify the firmware. The ARM hard-float pro
 | Relaunch | Normal emulator exit and full shutdown | Both classes retain ordinary records. Challenge scores remain separate |
 
 Check that the 240×160 image retains its 3:2 aspect ratio. Compare integer and fitted scaling only after measuring the panel. Check menu corners, hearts and course codes, music, effects, latency, volume, long-session pacing and safe exit. Record physical button labels separately from the logical inputs above. Avoid changing global emulator settings.
+
+### Launcher filtering after the second boot
+
+The player confirmed that other games still launch and Network Settings is absent. The reported reconnect produced no new Linux USB event. Do not infer firmware compatibility from upstream menu labels.
+
+The private post-cleanup path list includes 2,743 paths matching system extension filters, including three GBA ZIPs (one nested) and one .gba. Counts can include dependencies and differ from the launcher. There are only three GBA XML entries. Refreshing lists alone cannot exclude installed games.
+
+From the private backup directory run the following with TOOL pointing to scripts/preview-tekko-menu.py in this checkout. Use only copied metadata.
+
+```bash
+python3 "$TOOL" analysis/systems.xml retest/captured/settings.xml retest/before.json
+```
+
+The estimate hides 25 systems, filters GBA archives, starts in GBA and suppresses automatic collections. It predicts one visible GBA file. This is an offline model of system extension filters. Hardware behavior, custom sources and settings persistence remain unverified. The optional --print-private-config emits the entire private XML on stdout. Never commit it. Before applying a change, verify the active settings path, preserve fresh originals and compare just the six affected keys. Restore those keys from the private copy to undo filtering. Leave other settings intact.
