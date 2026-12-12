@@ -80,6 +80,9 @@ await writeFile(path.join(out, 'acorn_trail.hpp'), [
     `inline constexpr Terrain terrain_${stage.recordId}[] = {`,
     ...stage.terrain.map((t: { world: { x: number; y: number }; dimensions: { width: number; height: number }; style?: string; decor?: boolean }) =>
       `    {${t.world.x}, ${t.world.y}, ${t.dimensions.width}, ${t.dimensions.height}, ${t.style === 'wood'}, ${!!t.decor}},`),
+    // Native Barrel Bridge has a hanging second ladder. Extend the left
+    // bank five tiles under its foot, keeping the three-tile barrel chute.
+    ...(stage.recordId === 2 ? ['    {224, 704, 80, 32, false, false},'] : []),
     '};',
     `inline constexpr Object objects_${stage.recordId}[] = {`,
     ...(stage.objects as ExportedObject[]).map(object => `    ${objectRow(stage.tileSize, object)},`),

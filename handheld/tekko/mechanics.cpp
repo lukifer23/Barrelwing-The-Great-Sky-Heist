@@ -37,6 +37,12 @@ static void ladders() {
         if (obj.kind!=ObjectKind::ladder) continue;
         ++count;
         Campaign game(snapshot);
+        Campaign bottom(snapshot);
+        place(bottom,obj.x,obj.y+obj.parameter);
+        bottom.courier.grounded=true;
+        bottom.step({.horizontal=1,.vertical=1});
+        check(bottom.courier.x>obj.x && bottom.courier.y==obj.y+obj.parameter,
+            "diagonal exit trapped or dropped courier at ladder base");
         place(game,obj.x+8,obj.y+obj.parameter);
         for (int i=0;i<96;++i) game.step({.vertical=-1});
         check(!game.isClimbing() && game.courier.grounded && game.courier.y==obj.y,"ladder top");

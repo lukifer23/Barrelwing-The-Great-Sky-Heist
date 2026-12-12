@@ -143,6 +143,8 @@ bool Campaign::climb(Input input) {
             if (object.kind != ObjectKind::ladder || std::abs(courier.x - object.x) > 11) continue;
             if (courier.y < object.y - 3 || courier.y > object.y + object.parameter + 6) continue;
             if (input.vertical < 0 && courier.y <= object.y + 2) continue;
+            // Down cannot descend past the last rung. Keep horizontal control at the base.
+            if (input.vertical > 0 && courier.y >= object.y + object.parameter) continue;
             ladder = &object;
             break;
         }
