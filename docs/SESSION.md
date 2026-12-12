@@ -4,7 +4,7 @@ See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branc
 
 ## 2026-12-11 Tekko USB development
 
-The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. First hardware checks are display, setup, launcher, USB enumeration and graceful exit. Do not assume support for SSH, wireless networking or direct peer play.
+The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. Panel 2 reached Puppy and launched the game. MTP read, write and rename passed. Next verify the new home and single-hit gameplay after returning from RetroArch. Do not assume support for SSH, wireless networking or direct peer play.
 
 ## 2026-12-11 Linux and Tekko history
 

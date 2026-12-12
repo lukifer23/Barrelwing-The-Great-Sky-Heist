@@ -1,5 +1,11 @@
 # Tekko One testing
 
+## Current USB and launcher status
+
+Panel 2 booted into Puppy. The player launched Sky Sprint. Linux detected the USB serial ACM interface and an imaging interface. GIO mounted HOME through MTP and read the correct ROM. A 254,352-byte test file uploaded and read back in 58 ms. Rename and removal of that test file passed. This timing excludes builds, activation and reboot. Serial login, USB networking and direct two-console play remain untested.
+
+The [single-game home](../handheld/tekko/README.md) and Sprint ruleset 3 were transferred over MTP. The launcher files passed read-back. The previous launcher, ROM, RetroArch settings and a 32 KiB SRAM were copied privately. The new game remains staged until launcher entry verifies and promotes the ROM. Check the active digest after exiting a game. Hardware acceptance of the new UI and rules remains pending.
+
 ## Wired development on goodluckOS 0.1.0
 
 The stock boot configuration extracted privately from the factory image matched the [builder](https://codezombie.github.io/goodluckOS/download.html) entry for **GA36-MB A23 Esisla**. The stock Linux 3.4.39 configuration enables Sunxi OTG and the Android composite gadget. Board settings enable USB0, disable USB1 and set wifi_used to zero. The bundled MT7601U module targets a different kernel. These observations do not establish Wi-Fi hardware, Bluetooth, physical cable continuity or live peripheral mode.
@@ -8,7 +14,7 @@ The owner approved replacing the original card after imaging. Both A23 panel arc
 
 The local launcher configuration retains system utilities and the Game Boy Advance archive. It omits the bundled Doom shortcut and unrelated game tabs. The 512 MiB HOME volume contains one ROM under `roms/gba` and its same-stem PNG under `roms/gba/icons`. The launcher invokes RetroArch with mGBA. No resize was requested. The old partitions are outside the new layout. This is not a secure erase of unallocated space.
 
-Panel 1 was written on 2026-12-11. The 1 GiB write flushed in 92.6 seconds. Direct read-back matched the full staged image, both partition boundaries passed, and an independent FAT file read matched the tested 254,352-byte ROM. The reader powered off successfully. Both factory copies remain separate. The laptop copy passed a fresh SHA-256 check before installation. Console boot and USB behavior are pending.
+Panel 1 was written on 2026-12-11. The 1 GiB write flushed in 92.6 seconds. Direct read-back matched the full staged image, both partition boundaries passed, and an independent FAT file read matched the tested 254,352-byte ROM. The reader powered off successfully. Both factory copies remain separate. The laptop copy passed a fresh SHA-256 check before installation. See the subsequent Panel 1 failure and Panel 2 results.
 
 ### First boot and wired checks
 

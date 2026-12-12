@@ -1,0 +1,94 @@
+"""Bake the fixed single-cartridge home screen using the game's own assets."""
+from pathlib import Path
+from io import BytesIO
+from functools import lru_cache
+import sys
+import zlib
+from PIL import Image, ImageDraw, ImageFont
+from fontTools.ttLib import TTFont
+
+assets = Path(__file__).resolve().parents[2] / 'public/assets'
+out = Path(sys.argv[1])
+out.mkdir(parents=True, exist_ok=True)
+art = Image.open(assets/'ui/app-icon.png').convert('RGB').resize((244,244), Image.Resampling.LANCZOS)
+navy, deep, cream, gold, mint = '#0b1730', '#071125', '#fff4d7', '#ffca50', '#65e7ca'
+
+
+@lru_cache(None)
+def font(size, title):
+    face = TTFont(assets / 'fonts' / ('PressStart2P.woff2' if title else 'Silkscreen.woff2'))
+    face.flavor = None
+    stream = BytesIO()
+    face.save(stream)
+    return ImageFont.truetype(BytesIO(stream.getvalue()), size)
+
+
+def render(active):
+    im = Image.new('RGB', (640,480), navy)
+    d = ImageDraw.Draw(im)
+    def box(rect, fill, stroke=None, width=2, r=12):
+        d.rounded_rectangle(rect, radius=r, fill=fill, outline=stroke, width=width)
+    def text(x,y,label,size=20,color=cream,anchor='lm',title=False):
+        face=font(size,title)
+        bounds=d.textbbox((x,y),label,font=face,anchor=anchor)
+        if min(bounds)<0 or bounds[2]>640 or bounds[3]>480:
+            raise ValueError(label)
+        d.text((x,y),label,font=face,anchor=anchor,fill=color)
+    # Handheld-safe margins and a single focus ring shared by all actions.
+    text(26,30,'GAMES',22,cream,title=True)
+    d.line((162,30,420,30),fill='#304868',width=2)
+    text(613,29,'GAME BOY ADVANCE',17,mint,'rm')
+    box((22,58,617,324),'#142d4b',gold if active==0 else '#305174',4,18)
+    mask=Image.new('L',art.size)
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,243,243),12,255)
+    im.paste(art,(361,69),mask)
+    text(46,111,'BARRELWING',29,deep,title=True)
+    text(46,107,'BARRELWING',29,gold,title=True)
+    text(46,148,'THE GREAT SKY HEIST',21)
+    text(46,191,'SKY SPRINT EDITION',18,mint)
+    box((46,236,321,291),gold if active==0 else '#253f60',r=10)
+    c=navy if active==0 else cream
+    d.polygon([(73,252),(73,275),(89,264)],fill=c)
+    text(107,265,'PLAY GAME',20,c,title=True)
+    for i,label in enumerate(('Settings','Tools','Power')):
+        x=22+i*202
+        selected=active==i+1
+        box((x,342,x+191,407),gold if selected else '#162a45',gold if selected else '#304868',2)
+        color=navy if selected else cream
+        # Sliders, tool grid, power glyph.
+        ix=x+31
+        if i==0:
+            for j,t in enumerate((-4,6,-2)):
+                y=365+j*10
+                d.line((ix-11,y,ix+11,y),fill=color,width=2)
+                d.ellipse((ix+t-3,y-3,ix+t+3,y+3),fill=color)
+        elif i==1:
+            for dx in (-11,2):
+                for dy in (-11,2):
+                    d.rectangle((ix+dx,375+dy,ix+dx+8,375+dy+8),outline=color,width=2)
+        else:
+            d.arc((ix-12,364,ix+12,388),-60,240,fill=color,width=3)
+            d.line((ix,360,ix,375),fill=color,width=3)
+        text(x+54,375,label,20,color)
+    text(25,445,'D-PAD  MOVE',17,'#acc5e1')
+    text(208,445,'A  SELECT',17,mint)
+    text(614,445,'START + SELECT  EXIT GAME',15,'#acc5e1','rm')
+    if active==4:
+        im=Image.blend(im,Image.new('RGB',im.size,deep),0.82)
+        d=ImageDraw.Draw(im)
+        box((70,142,570,333),navy,gold,3)
+        text(320,201,'POWER OFF?',24,cream,'mm',True)
+        text(320,265,'A  POWER OFF     B  CANCEL',20,gold,'mm')
+    return im
+
+
+with (out/'screens.h').open('w') as header:
+    for i in range(5):
+        screen=render(i)
+        screen.save(out/f'home-{i}.png')
+        rgb=screen.tobytes()
+        data=zlib.compress(rgb,9)
+        header.write(f'static const unsigned char screen{i}[] = {{\n')
+        for j in range(0,len(data),32):
+            header.write(','.join(map(str,data[j:j+32]))+',\n')
+        header.write('};\n')

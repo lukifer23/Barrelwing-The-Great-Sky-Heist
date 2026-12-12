@@ -75,3 +75,7 @@ GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordi
 ### GBA Sprint ruleset 2
 
 BW1 codes still select the same seed and class. Solid-gate challenge records set the high bit of the SRAM course key to keep the previous rules separate. The existing ring still evicts older entries as it fills. Ordinary class bests carry forward. Practice skips score writes.
+
+### GBA Sprint ruleset 3
+
+Each pair of pillars can cost at most one heart. The course key uses the two high bits (0xc0000000) to separate challenge bests from ruleset 2 (0x80000000). The seed code format, journal layout and ordinary class records remain unchanged. The web leaderboard filters by ruleset. Existing challenge records remain in their slots until normal eviction.
