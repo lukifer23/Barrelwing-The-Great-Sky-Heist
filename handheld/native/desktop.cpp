@@ -677,20 +677,21 @@ public:
         const float top = campaign && campaign->stage.height > height
             ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
         const bool bridge=campaign && campaign->stage.id==2;
-        const float ascent=bridge ? std::clamp(1.f-top/536.f,0.f,1.f) : 0.f;
-        fill(0,0,width,height,bridge ? SDL_Color{61,89,110,255} : SDL_Color{142,215,255,255});
-        if(bridge) fill(0,0,width,height,{252,165,108,static_cast<Uint8>(ascent*172)});
-        art.tint("bg_forest_clouds",bridge ? SDL_Color{255,195,138,190} : SDL_Color{255,255,255,255});
-        art.tile("bg_forest_clouds",-std::fmod(camera*.06f,160.f),ascent*48,width+160,208);
-        art.tint("bg_forest_mountains",{160,209,229,150});
-        art.tile("bg_forest_mountains",-std::fmod(camera*.14f,160.f),50+ascent*60,width+160,208);
-        if(bridge) {
-            art.tint("bg_forest_mid",{168,210,184,160});
-            art.tile("bg_forest_mid",-std::fmod(camera*.24f,384.f),120+ascent*82,width+384,240);
-        }
-        art.tint("bg_forest_trees",{130,155,157,255});
-        art.tile("bg_forest_trees",-std::fmod(camera*.38f,160.f),112+ascent*116,width+160,208);
-        fill(0,320,width,40,{13,44,68,255});
+        const float ascent=bridge ? std::clamp(1.f-top/float(campaign->stage.height-height),0.f,1.f) : 0.f;
+        // Overlap the layers. Keep the opaque sky behind
+        // transparent ridges so their lower seams never cut through the scene.
+        auto layer=[&](std::string_view key,float speed,float y,SDL_Color tint) {
+            art.tint(key,tint);
+            for(float x=-std::fmod(camera*speed,288.f); x<width; x+=288)
+                art.draw(key,x,y,288,376);
+        };
+        layer("bg_forest_clouds",.06f,-16+16*ascent,bridge ?
+            SDL_Color{255,Uint8(179+50*ascent),Uint8(138+66*ascent),255} : SDL_Color{255,255,255,255});
+        layer("bg_forest_mountains",.14f,-51+48*ascent,{160,209,229,164});
+        layer("bg_forest_trees",.38f,-58+58*ascent,bridge ?
+            SDL_Color{143,140,133,255} : SDL_Color{130,155,157,255});
+        // Extend the dark base of the treeline below its last row.
+        fill(0,318+58*ascent,width,42,bridge ? SDL_Color{0,44,67,255} : SDL_Color{0,49,78,255});
         if (campaign) drawStage(camera, top, shown);
         switch (screen) {
         case Screen::title:
