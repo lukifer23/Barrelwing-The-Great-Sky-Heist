@@ -76,7 +76,11 @@ GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordi
 
 BW1 codes still select the same seed and class. Solid-gate challenge records set the high bit of the SRAM course key to keep the previous rules separate. The existing ring still evicts older entries as it fills. Ordinary class bests carry forward. Practice skips score writes.
 
-### Sky Sprint deliveries
+### Tekko platform deliveries
+
+A clear earns 500 plus 25 per acorn, 100 per cargo item and 100 per remaining heart. Orchard acorns count as cargo too. The best clear for each route lives in version 4 alternating 24-byte CRC records at SRAM offsets 448 and 480. Existing version 3 flight clears still unlock route selection on Ready. Their scores stay separate. Ready defaults to the first unfinished platform delivery. Preserve the full SRAM when updating.
+
+### Historical flight deliveries
 
 Successful runs bank the distance score plus 25 per acorn and 100 per remaining heart. Only an improved result writes. Each nonzero best unlocks the following route. A separate pair of CRC-protected 24-byte records starts at SRAM offsets 384 and 416. Each has a magic, version 3, wrapping 16-bit sequence, three scores and a CRC32. The game writes the inactive slot and reads it back. Failed runs leave previous records intact. A failed write shows SAVE FAILED and keeps progress in memory for a retry on the next completion. Preserve the entire SRAM on updates.
 

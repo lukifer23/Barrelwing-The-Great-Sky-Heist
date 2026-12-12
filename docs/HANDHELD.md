@@ -2,9 +2,17 @@
 
 ## Tekko route progression
 
-Select Deliveries, then A to fly. Canopy Post has six openings with two low hurdles first. Orchard Run has eight acorn trails in open air. Catch at least three before the postbox or retry. Storm Express has ten gates and floor spikes. Crossing the last gate ends each route. A advances after a success or retries after a failure, and B returns to the title. Choose unlocked routes with Left and Right on Ready. Highest cleared scores unlock the next route automatically. The three short deliveries are exclusive to this Sky Sprint cartridge. They are separate from the 12-stage campaign.
+Select Deliveries and press A to start. Left and Right select unlocked routes on Ready. During play they move the courier in either direction. Hold A for a higher jump, tap A again in midair to flap, use B to dash and Up or Down to climb. Follow NEXT for missing cargo and POSTBOX once the quota is met. Return to the red box to finish. Start pauses and B from pause returns to the title.
 
-## Flying through gates
+| Delivery | Goal | Terrain |
+| --- | --- | --- |
+| Canopy Post | Both blue gems | Mountain paths and raised ledges |
+| Orchard Run | At least 12 of 24 acorns | Sunset grove with ladders and upper paths |
+| Storm Express | All three blue gems | Moving lifts, spikes and rolling barrels |
+
+Falls return you to safe ground without losing a heart. Dodge, stomp or dash through barrels. Avoid spikes. These are three short original platform routes for the Tekko cartridge. The 12-stage campaign is separate.
+
+## Flying through gates in endless, Practice and Family Challenge
 
 Ordinary pillars stop travel without damage. Tap A for an immediate lift, hold to keep climbing or release to drop. Classic openings are 48–56 GBA pixels tall, Gale 36–43 and Practice 62. In endless runs, red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
 

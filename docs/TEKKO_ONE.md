@@ -2,7 +2,17 @@
 
 ## Installed Tekko build, 2026-12-11
 
-The active Sky Sprint ROM from a611a11 is 261,604 bytes with SHA-256 `adc9e6e4ca94a7f559704b250935de0b61d46f904a1d57d66f8cc9f578ec9e99`. The console home supports two cartridges. Its second entry was restored privately from the factory backup. Both cartridges, home and launcher passed byte comparisons after reopening MTP. The original 32 KiB SRAM was preserved. On one transition the old ROM remained active despite a valid upload. After checking that the emulator had exited, the operator promoted the verified file. Launcher 0759061 now checks again on Play. Its installed script hash matched and the host tests cover that retry. A physical automatic update using this retry is pending.
+Installed clean build a913754 over USB. The 302,336-byte ROM has SHA-256 `381c2e355053b1975283f564646385b543211055af75b9750a5db5152bf034ec`. The old build stayed in place on returning to the menu. With RetroArch stopped, the verified candidate was promoted manually, synced and checked via local hash and fresh MTP readback. See [platform goals and controls](HANDHELD.md).
+
+### Physical USB play test
+
+Launched stock RetroArch and mGBA through appctl with an isolated temporary overlay, save directories in RAM and stdin screenshot commands via a private FIFO. Verified the gamepad by name and sent bounded A and Right events over the serial shell. Observed title, Ready, running, a jump and Canopy Post at 1/2 gems with three hearts. A single synthetic direction press produced little travel. Reasserting it during a bounded movement worked. This does not measure physical button latency. Refresh MTP before retrieving PNGs and verify each new filename and size. Earlier reads returned empty files and a stale local preview.
+
+Returned to home, removed test captures from the console and compared the regular 32 KiB SRAM and global RetroArch configuration byte for byte with the private snapshots. No permanent remote controller service was installed. Physical full clears, timing, volume while playing this build, cold-boot records and human feel remain open.
+
+### Previous flight build
+
+The earlier Sky Sprint ROM from a611a11 is 261,604 bytes with SHA-256 `adc9e6e4ca94a7f559704b250935de0b61d46f904a1d57d66f8cc9f578ec9e99`. The console home supports two cartridges. Its second entry was restored privately from the factory backup. Both cartridges, home and launcher passed byte comparisons after reopening MTP. The original 32 KiB SRAM was preserved. On one transition the old ROM remained active despite a valid upload. After checking that the emulator had exited, the operator promoted the verified file. Launcher 0759061 now checks again on Play. Its installed script hash matched and the host tests cover that retry. A physical automatic update using this retry is pending.
 
 Choose **Deliveries** for progression. Classic and Gale are endless. Practice has unlimited tries and no records. Family Challenge accepts codes. See [flight, scoring and saves](HANDHELD.md). Human acceptance of the three short routes, the second cartridge, exit and cold-boot progression remains open.
 

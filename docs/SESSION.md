@@ -2,9 +2,15 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
-## 2026-12-11 Tekko deliveries
+## 2026-12-11 Tekko platform review
 
-Tekko One is the active target. Start with [the installation and hardware audit](TEKKO_ONE.md). The active build passed scripts/check-gba.sh in artifacts/gba-emulator-N78d4Zff, including 6,401 Classic frames and 3,783 Gale frames matching the simulation to defeat. The emulator completed the three deliveries in 842, 960 and 1,192 ticks. First two routes had no stalls on the pilot path, the third had 51 blocked ticks. Unobstructed route motion was exactly one GBA pixel per update. The game also passed failure, retry, record isolation, damaged slot and cold-boot selection checks. Confirm human pacing and readability before changing difficulty again. Physical tests of the earlier version confirmed in-game volume text.
+The old flight routes stopped at blocked gates. A tap every 40 ticks cleared all three and holding A cleared Orchard. Build a913754 replaces those deliveries with player-controlled terrain, backtracking and explicit cargo goals. Flight remains available separately. See [physical USB results](TEKKO_ONE.md).
+
+`bash scripts/check-gba.sh` passed in `artifacts/gba-emulator-Vgwok8vB`. The three mGBA routes took 719, 914 and 908 ticks with three hearts, no falls and peak two-pixel camera steps. The harness reported zero missed frames. Classic and Gale matched 6,401 and 3,783 replay frames. These short scripted clears leave pacing and replay value open for human review. Next test each route with physical controls, including turning back after passing cargo, and check recovery and saved unlocks after power cycling.
+
+## Earlier 2026-12-11 Tekko deliveries
+
+Tekko One is the active target. Start with [the installation and hardware audit](TEKKO_ONE.md). The earlier build passed scripts/check-gba.sh in artifacts/gba-emulator-N78d4Zff, including 6,401 Classic frames and 3,783 Gale frames matching the simulation to defeat. The emulator completed the three deliveries in 842, 960 and 1,192 ticks. First two routes had no stalls on the pilot path, the third had 51 blocked ticks. Unobstructed route motion was exactly one GBA pixel per update. The game also passed failure, retry, record isolation, damaged slot and cold-boot selection checks. Confirm human pacing and readability before changing difficulty again. Physical tests of the earlier version confirmed in-game volume text.
 
 ## Earlier 2026-12-11 Tekko USB development
 
