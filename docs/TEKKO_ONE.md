@@ -2,9 +2,9 @@
 
 ## Current USB and launcher status
 
-Panel 2 booted into Puppy. The player launched Sky Sprint. Linux detected the USB serial ACM interface and an imaging interface. GIO mounted HOME through MTP and read the correct ROM. A 254,352-byte test file uploaded and read back in 58 ms. Rename and removal of that test file passed. This timing excludes builds, activation and reboot. Serial login, USB networking and direct two-console play remain untested.
+Panel 2 booted into Puppy. The player launched Sky Sprint. Linux detected the USB serial ACM interface and an imaging interface. GIO mounted HOME through MTP and read the correct ROM. A 254,352-byte test file uploaded and read back in 58 ms. Rename and removal of that test file passed. This timing excludes builds, activation and reboot. Serial login and a graceful on-device reboot through USB passed. USB networking and direct two-console play remain untested.
 
-The [single-game home](../handheld/tekko/README.md) and Sprint ruleset 3 were transferred over MTP. The launcher files passed read-back. The previous launcher, ROM, RetroArch settings and a 32 KiB SRAM were copied privately. The new game remains staged until launcher entry verifies and promotes the ROM. Check the active digest after exiting a game. Hardware acceptance of the new UI and rules remains pending.
+The [single-game home](../handheld/tekko/README.md) and Sprint ruleset 3 were transferred over MTP. The launcher files passed read-back. The previous launcher, ROM, RetroArch settings and a 32 KiB SRAM were copied privately. After confirming RetroArch was closed, the laptop unmounted MTP and requested a synced reboot through the serial console. USB reappeared after 11 seconds. The new boot showed barrelwing-home running and Puppy inactive. Serial and MTP both confirmed the active ROM matched the 254,524-byte ruleset 3 build from 09f431b. Physical screen, input and collision acceptance remain pending.
 
 ## Wired development on goodluckOS 0.1.0
 
