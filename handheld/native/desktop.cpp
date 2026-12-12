@@ -286,6 +286,9 @@ class Game {
     bool recovering = false, exiting = false;
     int recoveryChoice = 0;
     int resultDelay = 0;
+    int noticeTicks = 0;
+    std::string_view notice;
+    SDL_Color noticeColor = cyan;
 #ifdef BARRELWING_SDL2
     std::optional<Courier> previous;
 #endif
@@ -315,7 +318,7 @@ class Game {
         resultDelay = (target == Screen::results || target == Screen::defeat) ? 24 : 0;
     }
     void select(Buttons k, int count) { choice = (choice + int(k.down) - int(k.up) + count) % count; }
-    void begin(const Snapshot& saved) { campaign.emplace(saved); persist(); audio.track("forest"); open(Screen::play); }
+    void begin(const Snapshot& saved) { noticeTicks=0; campaign.emplace(saved); persist(); audio.track("forest"); open(Screen::play); }
     void pause() { persist(); open(Screen::pause); }
     void persist() {
         if (campaign->status != Campaign::Status::playing) return;
@@ -371,6 +374,12 @@ class Game {
 #endif
     }
     void drawStage(float camera, float top, const Courier& p) {
+        // Keep scenery behind the walkable outline, pickups and ladder rails.
+        art.tint("tree",{140,174,174,112});
+        for (const auto& e : campaign->entities) {
+            if (e.object.kind==ObjectKind::decor && e.x>=camera-120 && e.x<=camera+width+120)
+                art.sprite(e.object.name,e.x-camera,e.y-top);
+        }
         for (const auto& block : campaign->stage.terrain) {
             if (block.x + block.w < camera || block.x > camera + width) continue;
             const float x = block.x - camera, y = block.y - top;
@@ -400,7 +409,7 @@ class Game {
             const auto& spec = entity.object;
             const float x = entity.x - camera, y = entity.y - top;
             switch (spec.kind) {
-            case ObjectKind::decor: art.sprite(spec.name, x, y); break;
+            case ObjectKind::decor: break;
             case ObjectKind::enemy: art.sprite(spec.name, x, y, campaign->progress.ticks / 7); break;
             case ObjectKind::coin: art.draw("acorn", x - 10, y - 10, 20, 20, campaign->progress.ticks / 6); break;
             case ObjectKind::gem: art.draw("gem_blue", x - 9, y - 9, 18, 18); break;
@@ -422,14 +431,25 @@ class Game {
                 }
                 break;
             case ObjectKind::barrelSpawner:
-                art.draw("barrel", x - 8, y - 16, 16, 16);
-                if (entity.timer < 31) text("!", x - 4, y - 31, gold);
+                // A fixed launcher must look different from a live barrel.
+                fill(x-10,y-6,20,6,{49,32,35,255});
+                fill(x-9,y-6,18,2,gold);
+                if (entity.timer<=45) {
+                    fill(x-11,y-24,22,16,{95,26,42,255});
+                    text(spec.secondary>0 ? "!>" : "<!",x-8,y-20,cream);
+                    fill(x-10,y-10,20*(46-entity.timer)/45.f,2,gold);
+                }
                 break;
             case ObjectKind::ladder: break;
             case ObjectKind::tutorial: break;
             }
         }
         for (const auto& barrel : campaign->barrels) {
+            if (barrel.y-top < -10 || barrel.y-top > height+10 || barrel.x-camera < -10 || barrel.x-camera > width+10) continue;
+            if (barrel.variant=="bouncing") {
+                fill(barrel.x-camera-5,barrel.y-top-13,10,2,gold);
+                fill(barrel.x-camera-2,barrel.y-top-15,4,2,gold);
+            }
             art.draw(barrel.variant == "fast" ? "barrel_fast" : "barrel", barrel.x - camera - 9, barrel.y - top - 9, 18, 18);
         }
         const auto anim = campaign->protectedNow() && campaign->progress.ticks % 12 < 4 ? content::pip_hurt
@@ -442,8 +462,44 @@ class Game {
         }
         art.draw("pip", p.x - camera - 28, p.y - top - 35, 57, 45, int(frame), p.facing < 0);
     }
+    std::string gemCount() const {
+        int total=0, found=0;
+        for (const auto& e: campaign->entities) if (e.object.kind==ObjectKind::gem) {
+            ++total;
+            found+=e.removed;
+        }
+        return "GEMS "+std::to_string(found)+"/"+std::to_string(total);
+    }
+    void route() {
+        const auto& p=campaign->courier;
+        const Object* goal=nullptr;
+        const Object* rung=nullptr;
+        int total=0, below=0;
+        for (const auto& o:campaign->stage.objects) {
+            if(o.kind==ObjectKind::exit) goal=&o;
+            if(o.kind!=ObjectKind::ladder) continue;
+            ++total;
+            if(o.y>=p.y-1) ++below;
+            else if(!rung || o.y>rung->y) rung=&o;
+        }
+        text(gemCount(),16,33,cyan);
+        if (noticeTicks) text(notice,110,33,noticeColor);
+        else if (rung) {
+            const auto direction=std::abs(p.x-rung->x)<=11 ? "UP" : p.x<rung->x ? "RIGHT" : "LEFT";
+            text("LADDER "+std::to_string(below+1)+"/"+std::to_string(total)+"   "+direction,110,33,gold);
+        } else if (goal) text(goal->x>=p.x ? "DOOR TO THE RIGHT" : "DOOR TO THE LEFT",110,33,gold);
+        if (goal && (total ? goal->y!=campaign->stage.spawnY : goal->x!=campaign->stage.spawnX)) {
+            const float fraction=total ? (campaign->stage.spawnY-p.y)/(campaign->stage.spawnY-goal->y)
+                                       : (p.x-campaign->stage.spawnX)/(goal->x-campaign->stage.spawnX);
+            fill(278,34,178,5,{62,74,96,255});
+            fill(278,34,178*std::clamp(fraction,0.f,1.f),5,cyan);
+            fill(455,31,3,11,gold);
+        }
+    }
     void hud() {
-        panel(7, 7, 466, 40);
+        panel(7,7,466,40);
+        route();
+
         for (int i = 0; i < 3; ++i) art.draw(i < campaign->progress.hearts ? "ui_heart" : "ui_heart_empty", 16 + i * 22, 17, 18, 15);
         if (campaign->hasShield()) art.draw("power_shield", 84, 16, 16, 16);
         text("LIVES " + std::to_string(campaign->progress.lives), 110, 18);
@@ -542,13 +598,29 @@ public:
             if (keys.back || (keys.confirm && choice == 0)) open(Screen::delivery);
             else if (keys.confirm) begin(Snapshot{.stageId = profile().run->stageId});
             break;
-        case Screen::play:
+        case Screen::play: {
+            const bool previousShield=campaign->hasShield();
             if (keys.pause || keys.back) { pause(); break; }
 #ifdef BARRELWING_SDL2
             previous=campaign->courier;
 #endif
             campaign->step({keys.move, keys.confirm, keys.jumpHeld, keys.dash, keys.vertical});
-            for (const auto cue : campaign->cues) audio.play(cue);
+            if (noticeTicks>0) --noticeTicks;
+            for (const auto cue : campaign->cues) {
+                audio.play(cue);
+                auto notify=[&](std::string_view message,SDL_Color tint) {
+                    notice=message; noticeColor=tint; noticeTicks=54;
+                };
+                switch (cue) {
+                case Campaign::Cue::checkpoint: notify("FLAG  HEARTS FULL",cyan); break;
+                case Campaign::Cue::hurt: notify(previousShield ? "SHIELD BLOCK" : "OUCH  -1 HEART",{255,145,135,255}); break;
+                case Campaign::Cue::defeat: notify("BACK IN ACTION",gold); break;
+                case Campaign::Cue::life: notify("EXTRA LIFE",gold); break;
+                case Campaign::Cue::gem: notify("GEM  +300",cyan); break;
+                case Campaign::Cue::stomp: notify("SMASH!",gold); break;
+                default: break;
+                }
+            }
             if (campaign->status == Campaign::Status::cleared) {
                 if (campaign->stage.id == content::stages[0].id) {
                     profile().bridgeUnlocked = true;
@@ -564,6 +636,7 @@ public:
                 open(Screen::defeat);
             } else if (campaign->saveRequested()) persist();
             break;
+        }
         case Screen::pause:
             select(keys, 3);
             if (keys.pause || keys.back || (keys.confirm && choice == 0)) open(Screen::play);
@@ -604,17 +677,19 @@ public:
         const float top = campaign && campaign->stage.height > height
             ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
         const bool bridge=campaign && campaign->stage.id==2;
+        const float ascent=bridge ? std::clamp(1.f-top/536.f,0.f,1.f) : 0.f;
         fill(0,0,width,height,bridge ? SDL_Color{61,89,110,255} : SDL_Color{142,215,255,255});
+        if(bridge) fill(0,0,width,height,{252,165,108,static_cast<Uint8>(ascent*172)});
         art.tint("bg_forest_clouds",bridge ? SDL_Color{255,195,138,190} : SDL_Color{255,255,255,255});
-        art.tile("bg_forest_clouds",-std::fmod(camera*.06f,160.f),0,width+160,208);
+        art.tile("bg_forest_clouds",-std::fmod(camera*.06f,160.f),ascent*48,width+160,208);
         art.tint("bg_forest_mountains",{160,209,229,150});
-        art.tile("bg_forest_mountains",-std::fmod(camera*.14f,160.f),50,width+160,208);
+        art.tile("bg_forest_mountains",-std::fmod(camera*.14f,160.f),50+ascent*60,width+160,208);
         if(bridge) {
             art.tint("bg_forest_mid",{168,210,184,160});
-            art.tile("bg_forest_mid",-std::fmod(camera*.24f,384.f),120,width+384,240);
+            art.tile("bg_forest_mid",-std::fmod(camera*.24f,384.f),120+ascent*82,width+384,240);
         }
         art.tint("bg_forest_trees",{130,155,157,255});
-        art.tile("bg_forest_trees",-std::fmod(camera*.38f,160.f),112,width+160,208);
+        art.tile("bg_forest_trees",-std::fmod(camera*.38f,160.f),112+ascent*116,width+160,208);
         fill(0,320,width,40,{13,44,68,255});
         if (campaign) drawStage(camera, top, shown);
         switch (screen) {
@@ -661,7 +736,7 @@ public:
             const bool cleared = screen == Screen::results;
             text(cleared ? "DELIVERY COMPLETE" : "OUT OF LIVES", 240, 76, cream, 2, true);
             text("SCORE " + std::to_string(campaign->progress.score), 240, 115, gold, 2, true);
-            text("ACORNS " + std::to_string(campaign->progress.coins), 240, 144, cyan, 1, true);
+            text("ACORNS " + std::to_string(campaign->progress.coins)+"     "+gemCount(), 240, 144, cyan, 1, true);
             if (resultDelay) text(resultDelay == 1 ? "RELEASE BUTTONS" : "DELIVERY REPORT", 240, 199, cyan, 1, true);
             else if (cleared && campaign->stage.id == content::stages[0].id) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
             else menu(173, {cleared ? "REPLAY" : "CONTINUE", "RETURN"});

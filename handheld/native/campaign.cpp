@@ -326,7 +326,13 @@ void Campaign::rollBarrels(Input input) {
             if (block.decorative || barrel.x < block.x || barrel.x > block.x + block.w) continue;
             if (barrel.y + 8 <= block.y && y + 8 >= block.y) {
                 y = block.y - 8;
-                barrel.vy = barrel.variant == "bouncing" && barrel.age % 55 == 0 ? -210 : 0;
+                // If the timer expires in flight, bounce on the next landing.
+                barrel.vy = 0;
+                if (barrel.variant == "bouncing" && barrel.age >= barrel.nextBounce) {
+                    barrel.vy = -210;
+                    barrel.nextBounce = barrel.age + ticks(920);
+                    break;
+                }
             }
         }
         barrel.y = y;
@@ -356,6 +362,8 @@ void Campaign::hurt(float x) {
     if (ladder) { ladder = nullptr; waitForLadderRelease = true; }
     courier.vx = std::copysign(content::knockbackX, courier.x - x);
     courier.vy = content::knockbackY;
+    courier.grounded = false;
+    coyote = 0;
 }
 
 void Campaign::loseLife() {

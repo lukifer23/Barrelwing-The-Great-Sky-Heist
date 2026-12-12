@@ -55,6 +55,7 @@ struct RollingBarrel {
     int age = 0;
     std::string_view variant;
     bool removed = false;
+    int nextBounce = 56;
 };
 
 class Campaign {

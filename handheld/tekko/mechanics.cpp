@@ -93,6 +93,33 @@ static void powers() {
     check(count==7,"all authored powerups");
     std::printf("%d powerups passed\n",count);
 }
+static void hazards() {
+    Campaign game;
+    for (int i=0;i<80;++i) game.step({});
+    check(!game.protectedNow() && game.courier.grounded,"hazard setup");
+    const auto x=game.courier.x, y=game.courier.y;
+    game.barrels.push_back({x+8,y-8,0,0,0,"standard"});
+    game.step({});
+    check(game.progress.hearts==2 && heard(game,Campaign::Cue::hurt),"side hit");
+    check(!game.courier.grounded && game.courier.vy<0,"grounded during knockback");
+    game.step({});
+    check(game.progress.hearts==2,"consecutive damage");
+    Campaign bounce;
+    bounce.barrels.push_back({x+32,y-12,0,300,56,"bouncing"});
+    bounce.step({});
+    check(bounce.barrels.front().vy<0,"missed bounce after airborne timer");
+    Campaign dash;
+    dash.barrels.push_back({x+10,y-8,0,0,0,"standard"});
+    dash.step({.dash=true});
+    check(dash.barrels.empty() && heard(dash,Campaign::Cue::stomp),"dash smash");
+    Campaign stomp;
+    stomp.courier.y=y-17;
+    stomp.courier.vy=150;
+    stomp.barrels.push_back({x,y-8,0,0,0,"standard"});
+    stomp.step({});
+    check(stomp.barrels.empty() && stomp.courier.vy<0 && heard(stomp,Campaign::Cue::stomp),"stomp rebound");
+    std::puts("Barrel contact, immunity, bounce, dash and stomp passed");
+}
 static void presentation() {
     StickVertical axis;
     check(!axis.sample(.51f) && axis.sample(.53f)==1 && axis.sample(.47f)==1 &&
@@ -113,6 +140,7 @@ static void presentation() {
 }
 int main() {
     presentation();
+    hazards();
     const float tap=height(1),full=height(60);
     std::printf("Ground jump tap %.2f held %.2f\n",tap,full);
     check(tap>20 && full>tap && full<100,"jump range");
