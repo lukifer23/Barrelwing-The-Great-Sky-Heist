@@ -2,7 +2,13 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
-## 2026-12-11 Tekko platform review
+## 2026-12-11 Tekko cartridge audit and Results fix
+
+Current ROM source d227889 on feat/tekko-linux-native. See [findings](AUDIT.md), [physical evidence and hash](TEKKO_ONE.md) and [controls](HANDHELD.md). Full `bash scripts/check-gba.sh` passed. Evidence in `artifacts/gba-emulator-C7rEeO8e` includes the ROM, ELF, build manifest, screenshots, replay and report. Emulator clears took 754, 914 and 873 ticks with three hearts and zero falls. Practice crossed the scrolling boundary in 22,000 frames with 98 gates. Classic and Gale matched 6,401 and 3,783 replay frames. Host delivery tests passed ASan and UBSan. No remote push.
+
+Next verify that Results wait for release on hardware, check two distinct climbs in Orchard and test each Storm lift, charge and landing with real buttons. Record missed inputs, readability and pacing separately from emulator timing. Old platform bests are retained across this gameplay revision, so a previous best need not reflect the new objectives.
+
+## Earlier 2026-12-11 Tekko platform review
 
 The old flight routes stopped at blocked gates. A tap every 40 ticks cleared all three and holding A cleared Orchard. Build a913754 replaces those deliveries with player-controlled terrain, backtracking and explicit cargo goals. Flight remains available separately. See [physical USB results](TEKKO_ONE.md).
 

@@ -70,7 +70,7 @@ Web and Android Family Challenge records carry the player slot, BW1 seed, class,
 
 The desktop preview keeps three profiles in alternating delivery-0.save and delivery-1.save journal revisions. It reads BWN1 and BWN2. It validates object identities against the exported stage and refuses to write over unknown BWN versions. A failed save offers retry, return to the session or explicit exit without saving. Preserve both slots and damaged copies when recovering a profile.
 
-GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordinary bests are per class. A course best uses both the seed and class. Twelve distinct courses fit in the ring. Replaying an existing course improves its record without rotating the ring. A Family Challenge cannot increase ordinary scores. Keep the emulator save and state files outside version control. See [physical update checks](TEKKO_ONE.md).
+GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordinary bests are per class. A course best uses both the seed and class. Twelve distinct courses fit in the ring. Replaying an existing course improves its record without rotating the ring. A Family Challenge cannot increase ordinary scores. Ordinary flights no longer evict Family Challenge entries. Old ordinary entries in the ring are preserved because there is no reliable marker distinguishing them. Only improvements and pending retries write. Both journals verify the committed slot and refuse writes on seeing a newer record format. Keep the emulator save and state files outside version control. See [physical update checks](TEKKO_ONE.md).
 
 ### GBA Sprint ruleset 2
 

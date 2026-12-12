@@ -2,6 +2,12 @@
 
 ## Installed Tekko build, 2026-12-11
 
+Installed clean build d227889 over USB. The 305,168-byte ROM has SHA-256 `3b8e409ef044477686e6cfe5dd40098c7dce4fa14a56000990df4ee173a41187`. Verified on-device SHA-256 and byte comparison after remount. Regular SRAM and RetroArch configuration matched the private snapshot. The console was left at home.
+
+On the immediately preceding d5b35c1 build, isolated physical USB play reached both gems, the postbox and the Orchard unlock. Repeated inputs carried through the transition. The final build adds a 30-tick Results guard and neutral input check. The final guard passed in mGBA and awaits physical retest. See [audit](AUDIT.md) and [controls](HANDHELD.md).
+
+### Earlier platform build
+
 Installed clean build a913754 over USB. The 302,336-byte ROM has SHA-256 `381c2e355053b1975283f564646385b543211055af75b9750a5db5152bf034ec`. The old build stayed in place on returning to the menu. With RetroArch stopped, the verified candidate was promoted manually, synced and checked via local hash and fresh MTP readback. See [platform goals and controls](HANDHELD.md).
 
 ### Physical USB play test
@@ -22,7 +28,7 @@ The 640×480 DSI panel measured 55.131 Hz twice while RetroArch was running. Two
 
 To reproduce, export native content, then run `bash handheld/tekko/check-mechanics.sh` with the local Zig installation described in [the home build notes](../handheld/tekko/README.md). Verify the binaries on the device, run as player and remove only the transferred probes afterward. Give refresh the DRI card with the connected DSI connector after checking sysfs. It requests relative vertical blank waits only. The mechanics executable uses the same portable campaign source and exported stage objects without any save or graphics access.
 
-The ARM test reproduced Up immediately grabbing a ladder after a jump. With the fix all six Barrel Bridge ladders passed ascent, descent, grip and jump-off checks. Seven pickup checks passed across the two stages. A tap rose 30.65 world units and a held jump 85.13, previously 28.31 and 78.60. Host ordinary-input routes cleared both stages. The campaign simulation ran headlessly on the console. The playable GBA cartridge has no ground campaign, ladders or campaign powerups.
+The ARM test reproduced Up immediately grabbing a ladder after a jump. With the fix all six Barrel Bridge ladders passed ascent, descent, grip and jump-off checks. Seven pickup checks passed across the two stages. A tap rose 30.65 world units and a held jump 85.13, previously 28.31 and 78.60. Host ordinary-input routes cleared both stages. The campaign simulation ran headlessly on the console. At the time of that probe the cartridge had no ground campaign or ladders. Current Orchard Run includes ladders. Campaign powerups remain absent.
 
 ## Earlier ruleset 4 USB test
 

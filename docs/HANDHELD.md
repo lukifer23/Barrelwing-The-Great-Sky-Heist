@@ -2,13 +2,15 @@
 
 ## Tekko route progression
 
-Select Deliveries and press A to start. Left and Right select unlocked routes on Ready. During play they move the courier in either direction. Hold A for a higher jump, tap A again in midair to flap, use B to dash and Up or Down to climb. Follow NEXT for missing cargo and POSTBOX once the quota is met. Return to the red box to finish. Start pauses and B from pause returns to the title.
+Select Deliveries and press A to start. Left and Right select unlocked routes on Ready. During play they move the courier in either direction. Hold A for a higher jump, tap A again in midair to flap, use B to dash and Up or Down to climb. Follow the HUD toward missing cargo or ladders and POSTBOX once the job is done. Return to the red box to finish. Start pauses and B from pause returns to the title.
 
 | Delivery | Goal | Terrain |
 | --- | --- | --- |
-| Canopy Post | Both blue gems | Mountain paths and raised ledges |
-| Orchard Run | At least 12 of 24 acorns | Sunset grove with ladders and upper paths |
-| Storm Express | All three blue gems | Moving lifts, spikes and rolling barrels |
+| Canopy Post | Both blue gems | Jump to the first. Run underneath the second ledge or use Down+A above the lower gem. |
+| Orchard Run | 12 of 24 acorns and two different ladder tops | Hold Up to finish each climb. Upper paths carry extra acorns. |
+| Storm Express | Dash through all three blue gems with B | Ride the lifts. Release the D-pad to brake after a dash. |
+
+After a finish, release the controls. Results stay up for at least half a second. A continues or retries and B returns to the title.
 
 Falls return you to safe ground without losing a heart. Dodge, stomp or dash through barrels. Avoid spikes. These are three short original platform routes for the Tekko cartridge. The 12-stage campaign is separate.
 

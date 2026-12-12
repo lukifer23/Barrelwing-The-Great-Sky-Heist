@@ -1,5 +1,36 @@
 # Project audit and improvement record
 
+## December 11, 2026 · Tekko cartridge review
+
+Reviewed the three platform deliveries, Classic, Gale, Practice, code entry, score journals and transitions on the handheld branch. The separate desktop campaign is outside this review.
+
+### Route design
+
+The existing three blind-input checks missed broad repetition. For each route, run right for at most 1,500 ticks. Try jump periods 8 through 90 ticks and every hold length from one tick to one less than the period. Every pair starts from a fresh route. The resulting 3,984 patterns have equal weight and do not estimate player success rates.
+
+| Route | Clears on a913754 | Revised clears | Revised full-health clears without falls |
+| --- | ---: | ---: | ---: |
+| Canopy Post | 2,523 | 883 | 557 |
+| Orchard Run | 1,825 | 0 | 0 |
+| Storm Express | 607 | 0 | 0 |
+
+Canopy introduces a high gem and a low one with two approaches. Orchard tracks distinct completed climbs. Storm uses powered crystals. The last two require a different input by design. Zero blind clears says nothing about whether the player understands the prompt.
+
+An additional host experiment on d5b35c1 varied one input segment duration at a time by one to four ticks in either direction, skipping nonpositive durations. Input after the change followed the original script without reacting to the screen. Canopy finished 96 of 104, Orchard 125 of 136, Storm 108 of 157. Only 65 Storm runs finished at full health without falls. The local experiment and output are in the ignored artifacts/linux directory. Test late Storm jumps with people before tuning further.
+
+### Findings and regression coverage
+
+* Dashing from the first crystal with no direction held slid into a spike. Removed that spike and brake at the end of a released dash. Test 36 starting positions. Buffer jumps across the dash.
+* Falls used the injury sound and could hide Pip immediately after recovery. Recovery now uses separate sound and text. Only spikes and contact with a live barrel cost hearts.
+* High and low routes needed a way back. Down+A drops through a ledge only over another landing. Players can walk back from the postbox for missed cargo.
+* Fixed point distance had finite range. Flight scroll now advances in 16,384-unit windows. The emulator checks continuity and continued gate generation across a boundary. The previous sky factor rounded to zero in Butano multiplication. All four layers now use representable scroll ratios.
+* Regular flights could evict seeded records. Sprint also wrote after an unchanged score without verifying the write. Test the full ring on a real challenge, replay an ordinary score and check newer-format preservation in both journals.
+* Physical USB input advanced through Results before an observation could be made. Require a short Results interval and neutral inputs before accepting another selection. The emulator exercises rapid presses and held direction at the end of each delivery and both flights.
+
+### Remaining experience gaps
+
+The three successful scripted routes total about 42 seconds of simulation. They are short skill exercises. There is little story, one music loop, no delivery-specific powerups, no mid-route persistence and limited variation on replays. The flight modes still stop on solid pillars and use a single environment. Human priorities are finding the lower path unaided, understanding the ladder counter, finding enough time to react to barrels after a lift and noticing when a crystal has charged. Measure physical display pacing and input separately. No new result establishes why an earlier console reboot occurred.
+
 ## December 11, 2026 · Core review on main
 
 | Area | Result | Next playtest observation |
