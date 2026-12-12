@@ -1,6 +1,20 @@
 # Tekko One testing
 
-## Current USB and launcher status
+## Installed Tekko build, 2026-12-11
+
+The active Sky Sprint ROM from a611a11 is 261,604 bytes with SHA-256 `adc9e6e4ca94a7f559704b250935de0b61d46f904a1d57d66f8cc9f578ec9e99`. The console home supports two cartridges. Its second entry was restored privately from the factory backup. Both cartridges, home and launcher passed byte comparisons after reopening MTP. The original 32 KiB SRAM was preserved. On one transition the old ROM remained active despite a valid upload. After checking that the emulator had exited, the operator promoted the verified file. Launcher 0759061 now checks again on Play. Its installed script hash matched and the host tests cover that retry. A physical automatic update using this retry is pending.
+
+Choose **Deliveries** for progression. Classic and Gale are endless. Practice has unlimited tries and no records. Family Challenge accepts codes. See [flight, scoring and saves](HANDHELD.md). Human acceptance of the three short routes, the second cartridge, exit and cold-boot progression remains open.
+
+### Display and mechanics audit
+
+The 640×480 DSI panel measured 55.131 Hz twice while RetroArch was running. Two 160-period DRM samples had median 18.139 ms, p95 18.153 and 18.168 ms, p99 18.167 and 18.244 ms, maximum 18.320 ms across both. RetroArch configuration listed 60 Hz, threaded GL, audio sync enabled and vsync disabled. These are scan intervals, not emulation throughput. Actual game frame delivery, audio underruns and end-to-end input latency remain unmeasured. No display driver, panel timing or global settings were changed.
+
+To reproduce, export native content, then run `bash handheld/tekko/check-mechanics.sh` with the local Zig installation described in [the home build notes](../handheld/tekko/README.md). Verify the binaries on the device, run as player and remove only the transferred probes afterward. Give refresh the DRI card with the connected DSI connector after checking sysfs. It requests relative vertical blank waits only. The mechanics executable uses the same portable campaign source and exported stage objects without any save or graphics access.
+
+The ARM test reproduced Up immediately grabbing a ladder after a jump. With the fix all six Barrel Bridge ladders passed ascent, descent, grip and jump-off checks. Seven pickup checks passed across the two stages. A tap rose 30.65 world units and a held jump 85.13, previously 28.31 and 78.60. Host ordinary-input routes cleared both stages. The campaign simulation ran headlessly on the console. The playable GBA cartridge has no ground campaign, ladders or campaign powerups.
+
+## Earlier ruleset 4 USB test
 
 On 2026-12-11 the console accepted the 255,140-byte ruleset 4 build from 923c3cf over USB. Full SHA-256 is `9d5164dd2c787783a4fccce795ed5e9eb3e25b8151ff328df0e4ffe7a0b0d255`. The previous ROM, configuration, wrapper, launcher and SRAM were backed up privately. The supervisor stopped the old game, the home promoted the checked ROM, and a fresh mGBA session started. On-device hashes matched the ROM, new home, launcher script and volume.cfg. The 32 KiB save matched the private snapshot after launch.
 
@@ -33,7 +47,7 @@ Panel 1 was written on 2026-12-11. The 1 GiB write flushed in 92.6 seconds. Dire
 
 ## Stock installation history
 
-The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Classic, Gale, Practice and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
+The installed game is **Barrelwing — The Great Sky Heist, Sky Sprint Edition**. Its GBA cartridge contains Deliveries, Classic, Gale, Practice and offline Family Challenge. The web campaign, Trials, Workshop and Brawl remain separate. The native desktop preview covers Acorn Trail and Barrel Bridge.
 
 The first build launched on the console. The player reported unclear selection, fast onboarding, passage through solid obstacles and a restart while trying to exit after about two minutes. The captured log ends after SRAM sync messages. There was no clean exit record, diagnostic identifying the restart cause or matching SRAM file on the card.
 

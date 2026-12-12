@@ -1,8 +1,8 @@
 # Barrelwing home for goodluckOS 0.1.0
 
-This SDL2 front end targets the single-game Tekko build. It presents one installed Sky Sprint cartridge and system actions at 640×480. Other games remain accessible through Puppy if added later. The GBA game continues to use mGBA. It is not the native campaign port.
+This SDL2 front end targets the single-game Tekko build. It presents the installed Sky Sprint cartridge, an optional second local game and system actions at 640×480. Other games remain accessible through Puppy if added later. The GBA game continues to use mGBA. It is not the native campaign port.
 
-Use Down for Settings and Left or Right for Tools and Power. Up or B returns focus to Play Game. A confirms. Power requires a second press after releasing the button. Tools opens the original Puppy launcher. Start + Select exits an application through goodluckOS. A launcher error or missing game falls back to Puppy. The home uses the supplied pixel fonts and app icon. It only redraws on an input or display event. The launcher exits before the emulator starts.
+Use Down to select the optional second cartridge, then Down for Settings and Left or Right for Tools and Power. Up or B returns focus to Play Game. A confirms. Power requires a second press after releasing the button. Tools opens the original Puppy launcher. Start + Select exits an application through goodluckOS. A launcher error or missing game falls back to Puppy. The home uses the supplied pixel fonts and app icon. It only redraws on an input or display event. The launcher exits before the emulator starts.
 
 ## Build on Omarchy
 
@@ -13,6 +13,8 @@ uv pip install --target artifacts/tekko-tools/python ziglang==0.14.1 'fonttools[
 bash tests/tekko-home.sh
 bash handheld/tekko/build.sh
 ```
+
+Set TEKKO_SECOND_TITLE to the local display name at build time. The second entry appears only when a nonempty roms/gba/library-2.gba is present. Its save basename is separate. Keep local titles, cartridge files and generated previews outside version control.
 
 The build generates PNG previews under artifacts/tekko-home, tests the software renderer on the host and cross-compiles barrelwing-home for Cortex-A7 hard-float. The target program, volume.cfg and launcher.sh belong under HOME/.local. Preserve the previous launcher.sh privately and as launcher-stock.sh on HOME. Do not enable Puppy autolaunch if you want to see the home screen on boot. To revert, restore the previous launcher.sh and reopen the launcher.
 

@@ -76,6 +76,10 @@ GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordi
 
 BW1 codes still select the same seed and class. Solid-gate challenge records set the high bit of the SRAM course key to keep the previous rules separate. The existing ring still evicts older entries as it fills. Ordinary class bests carry forward. Practice skips score writes.
 
+### Sky Sprint deliveries
+
+Successful runs bank the distance score plus 25 per acorn and 100 per remaining heart. Only an improved result writes. Each nonzero best unlocks the following route. A separate pair of CRC-protected 24-byte records starts at SRAM offsets 384 and 416. Each has a magic, version 3, wrapping 16-bit sequence, three scores and a CRC32. The game writes the inactive slot and reads it back. Failed runs leave previous records intact. A failed write shows SAVE FAILED and keeps progress in memory for a retry on the next completion. Preserve the entire SRAM on updates.
+
 ### GBA Sprint ruleset 5
 
 The wider gates and repeat flap use course key prefix 0x20000000. Existing class bests and BW1 code syntax are preserved. Compare seeded results on the same ruleset only.

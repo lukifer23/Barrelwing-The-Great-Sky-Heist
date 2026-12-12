@@ -2,9 +2,13 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
-## 2026-12-11 Tekko USB development
+## 2026-12-11 Tekko deliveries
 
-The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. Panel 2 reached Puppy and launched the game. MTP read, write and rename passed. The player found that pillar contact in ruleset 3 made testing difficult. Ruleset 4 is now installed and running with safe solid pillars and separate floor spikes. See [current console status](TEKKO_ONE.md).
+Tekko One is the active target. Start with [the installation and hardware audit](TEKKO_ONE.md). The active build passed scripts/check-gba.sh in artifacts/gba-emulator-N78d4Zff, including 6,401 Classic frames and 3,783 Gale frames matching the simulation to defeat. The emulator completed the three deliveries in 842, 960 and 1,192 ticks. First two routes had no stalls on the pilot path, the third had 51 blocked ticks. Unobstructed route motion was exactly one GBA pixel per update. The game also passed failure, retry, record isolation, damaged slot and cold-boot selection checks. Confirm human pacing and readability before changing difficulty again. Physical tests of the earlier version confirmed in-game volume text.
+
+## Earlier 2026-12-11 Tekko USB development
+
+The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. Panel 2 reached Puppy and launched the game. MTP read, write and rename passed. The player found that pillar contact in ruleset 3 made testing difficult. Ruleset 4 was installed with safe solid pillars and separate floor spikes. See [current console status](TEKKO_ONE.md).
 
 The clean build from 923c3cf passed scripts/check-gba.sh. Evidence is under the ignored artifacts/gba-emulator-9hHiAIWQ directory. Classic and Gale each reached 33 gates with full health, then reached defeat on spikes. Exact replays covered Classic seed 539476 with 5,325 frames and Gale seed 27 with 7,941 frames. Practice completed 9,000 frames and 41 gates without changing saves. The host launcher tests and cross-build passed. The handheld volume helper runs outside the GBA game. Check physical play and volume feedback with the owner. Do not assume support for SSH, wireless networking or direct peer play.
 

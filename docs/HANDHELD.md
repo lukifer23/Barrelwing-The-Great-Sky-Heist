@@ -1,12 +1,16 @@
 # Barrelwing handheld builds
 
+## Tekko route progression
+
+Select Deliveries, then A to fly. Canopy Post has six openings with two low hurdles first. Orchard Run has eight acorn trails in open air. Catch at least three before the postbox or retry. Storm Express has ten gates and floor spikes. Crossing the last gate ends each route. A advances after a success or retries after a failure, and B returns to the title. Choose unlocked routes with Left and Right on Ready. Highest cleared scores unlock the next route automatically. The three short deliveries are exclusive to this Sky Sprint cartridge. They are separate from the 12-stage campaign.
+
 ## Flying through gates
 
-Ordinary pillars stop travel without damage. Tap A for an immediate lift, hold to keep climbing or release to drop. Classic openings are 48–56 GBA pixels tall, Gale 36–43 and Practice 62. Red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
+Ordinary pillars stop travel without damage. Tap A for an immediate lift, hold to keep climbing or release to drop. Classic openings are 48–56 GBA pixels tall, Gale 36–43 and Practice 62. In endless runs, red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
 
 ## GBA Sky Sprint edition
 
-The GBA ROM contains Classic and Gale Sky Sprint, unscored Practice and Family Challenge. See [controls and exit](TEKKO_ONE.md). The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
+The GBA ROM contains Deliveries, Classic and Gale Sky Sprint, unscored Practice and Family Challenge. See [controls and exit](TEKKO_ONE.md). The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
 
 Build with Node 22 or newer, FFmpeg with the libopenmpt demuxer, Butano 21.10.1 and devkitARM GCC 16.1.0. Use an installed devkitARM toolchain or Docker or Podman with the pinned image.
 
