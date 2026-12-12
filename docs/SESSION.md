@@ -1,5 +1,9 @@
 # Development handoff
 
+## Unified launcher
+
+See [current navigation and hardware verification](TEKKO_ONE.md). One Barrelwing entry contains Campaign and Sky Sprint. Menu-only output and local previews are under `artifacts/tekko-unified-t5ZFx9C2`. The campaign executable is unchanged. Earlier separate launcher entries are historical. Next check Sky Sprint from the selector, then implement Postroot Crossing (ID 19).
+
 ## 2026-12-11 Three playable native deliveries
 
 Installed `abc6afa` with Cloudvine Drift on the connected Tekko. [Device results](TEKKO_ONE.md), [controls and build](NATIVE_PORT.md), [BWN3 migration](SAVES.md) and [parity](FEATURE_PARITY.md) describe the current state. The test-only follow-up adds a three-gem route and Continue without changing the installed application.

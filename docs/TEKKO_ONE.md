@@ -1,5 +1,11 @@
 # Tekko One testing
 
+## One Barrelwing home entry
+
+The launcher now shows one Barrelwing game with a Campaign and Sky Sprint selector. Both modes retain their original runtimes and save locations. The other cartridge, tools and power confirmation remain separate. The fallback home still launches the GBA game alone when the native bundle is unavailable.
+
+All 25 host renders and navigation checks passed, including selection and Back in both paired and standalone configurations. Only menu and SHA256SUMS changed on the card. The old pair was backed up on and off the device. USB readback matched the new files. The supervisor reported missing cgroup files during stop, then reported a running service with a populated launcher group. The active executable matched SHA-256 `0dccbdb368fe51192513f79d30d36ab506c959fa1d228d7ee9a725d9f1c3b672`. USB A stayed in the selector, the next A launched Campaign and B at its title returned to home. Sky Sprint routing passed the host check. A physical Sky Sprint launch through the selector is still open.
+
 ## Cloudvine Drift on goodluckOS, 2026-12-11
 
 Clean ARM build `abc6afa` ran all three stages through SDL2, OpenGL ES 2 and ALSA using scripted actions and an isolated journal on the card. Cloudvine reached its flag on tick 583. After reloading the game it crossed the second channel and finished on tick 1,146 with 4,429 points, 30 acorns, two gems and three lives. The post-run journal contained all three stage records. Fifteen screenshots were recovered and checked by archive hash. The wind channels, report and selection screen were inspected visually.

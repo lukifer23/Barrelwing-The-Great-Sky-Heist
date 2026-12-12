@@ -40,39 +40,33 @@ def render(active):
         d.text((x,y),label,font=face,anchor=anchor,fill=color)
     # Handheld-safe margins and a single focus ring shared by all actions.
     native = active>=11
-    paired = active>=18 if native else active>=5
-    extra = active==10
-    if native:
-        active=(active-11)%7
-    elif paired:
-        active -= 5
+    if active in (23,24):
+        text(26,30,'BARRELWING',21,gold,title=True)
+        text(613,29,'THE GREAT SKY HEIST',17,mint,'rm')
+        text(26,85,'CHOOSE A MODE',18,cream,title=True)
+        for i,(name,detail,exit_hint) in enumerate((
+            ('CAMPAIGN','Three deliveries  /  Three profiles','Start  >  Save and Exit'),
+            ('SKY SPRINT','Arcade runs  /  Family Challenge','Start + Select to exit'),
+        )):
+            y=119+i*148
+            selected=active==23+i
+            box((22,y,617,y+130),'#1a3958' if selected else '#142d4b',gold if selected else '#305174',4)
+            if selected:
+                d.polygon([(43,y+26),(58,y+36),(43,y+46)],fill=gold)
+            text(78,y+35,name,23,gold if selected else cream,title=True)
+            text(78,y+72,detail,19,cream)
+            text(78,y+102,exit_hint,16,mint)
+        text(25,445,'UP / DOWN  MOVE',17,'#acc5e1')
+        text(320,445,'A  PLAY',17,mint,'mm')
+        text(614,445,'B  BACK',17,'#acc5e1','rm')
+        return im
+    paired = active>=17 if native else active>=5
+    active -= (17 if paired else 11) if native else (5 if paired else 0)
+    extra=active==5
     text(26,30,'GAMES',22,cream,title=True)
     d.line((162,30,420,30),fill='#304868',width=2)
-    text(613,29,'BARRELWING' if native else 'GAME BOY ADVANCE',17,mint,'rm')
-    if native:
-        rows=[(6,'CAMPAIGN','ACORN TRAIL + BARREL BRIDGE'),(0,'SKY SPRINT','DELIVERIES + FAMILY CHALLENGE')]
-        if paired:
-            rows.append((5,second,'GAME BOY ADVANCE'))
-        stride=91 if paired else 137
-        for index,(page,label,sub) in enumerate(rows):
-            top=58+index*stride
-            mid=top+(stride-8)//2
-            selected=active==page
-            box((22,top,617,top+stride-8),'#1a3958' if selected else '#142d4b',gold if selected else '#305174',4,12)
-            if index<2:
-                icon=art.resize((66,66),Image.Resampling.LANCZOS)
-                im.paste(icon,(35,mid-33))
-            else:
-                box((38,mid-24,98,mid+24),deep,mint,2,5)
-                box((46,mid-16,90,mid+4),'#285474',mint,1,3)
-            size=21
-            while size>11 and d.textlength(label,font=font(size,index<2))>456:
-                size-=1
-            text(122,mid-13,label,size,gold if selected else cream,title=index<2)
-            text(122,mid+17,sub,16,mint)
-            if selected:
-                d.polygon([(590,mid-9),(602,mid),(590,mid+9)],fill=gold)
-    elif paired:
+    text(613,29,'TEKKO ONE' if native else 'GAME BOY ADVANCE',17,mint,'rm')
+    if paired:
         box((22,58,617,223),'#142d4b',gold if active==0 else '#305174',4,16)
         icon=art.resize((140,140),Image.Resampling.LANCZOS)
         mask=Image.new('L',icon.size)
@@ -80,7 +74,7 @@ def render(active):
         im.paste(icon,(36,71),mask)
         text(198,100,'BARRELWING',25,gold if active==0 else cream,title=True)
         text(198,141,'THE GREAT SKY HEIST',20)
-        text(198,183,'SKY SPRINT EDITION',18,mint)
+        text(198,183,'CAMPAIGN + SKY SPRINT' if native else 'SKY SPRINT EDITION',18,mint)
         box((22,235,617,324),'#142d4b',gold if extra else '#305174',4,14)
         box((48,255,110,303),deep,mint,2,6)
         box((57,261,101,282),'#285474',mint,1,3)
@@ -98,11 +92,11 @@ def render(active):
         text(46,111,'BARRELWING',29,deep,title=True)
         text(46,107,'BARRELWING',29,gold,title=True)
         text(46,148,'THE GREAT SKY HEIST',21)
-        text(46,191,'SKY SPRINT EDITION',18,mint)
+        text(46,191,'CAMPAIGN + SKY SPRINT' if native else 'SKY SPRINT EDITION',18,mint)
         box((46,236,321,291),gold if active==0 else '#253f60',r=10)
         c=navy if active==0 else cream
         d.polygon([(73,252),(73,275),(89,264)],fill=c)
-        text(107,265,'PLAY GAME',20,c,title=True)
+        text(107,265,'MODES' if native else 'PLAY GAME',20,c,title=True)
     for i,label in enumerate(('Settings','Tools','Power')):
         x=22+i*202
         selected=active==i+1
@@ -125,7 +119,7 @@ def render(active):
         text(x+54,375,label,20,color)
     text(25,445,'D-PAD  MOVE',17,'#acc5e1')
     text(208,445,'A  SELECT',17,mint)
-    text(614,445,'START + SELECT  EXIT GAME',15,'#acc5e1','rm')
+    text(614,445,'B  FIRST GAME' if native else 'START + SELECT  EXIT GAME',15,'#acc5e1','rm')
     if active==4:
         im=Image.blend(im,Image.new('RGB',im.size,deep),0.82)
         d=ImageDraw.Draw(im)

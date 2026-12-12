@@ -1,8 +1,8 @@
 # Barrelwing home for goodluckOS 0.1.0
 
-The current [native campaign](../../docs/NATIVE_PORT.md) and Sky Sprint have separate entries when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
+The current [native campaign](../../docs/NATIVE_PORT.md) and Sky Sprint share a single Barrelwing entry when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
 
-Press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
+Press A on Barrelwing to choose a mode. Campaign starts selected. Press Down for Sky Sprint, A to launch or B to go back. On the Games page press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
 
 ## Build on Omarchy
 

@@ -1,10 +1,10 @@
 # Tekko native campaign
 
-The active goodluckOS installation runs Campaign as a Linux application. Sky Sprint remains a GBA cartridge in mGBA. Both entries and the existing second cartridge are reachable from the 640×480 home. This installation targets the tested device and OS combination. Other Tekko variants and the factory firmware have not been validated for this executable.
+The active goodluckOS installation runs Campaign as a Linux application. Sky Sprint remains a GBA cartridge in mGBA. One Barrelwing icon opens a mode selector. The second cartridge has its own entry on the 640×480 home. This installation targets the tested device and OS combination. Other Tekko variants and the factory firmware have not been validated for this executable.
 
 ## Play
 
-Choose Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge, then Cloudvine Drift. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. To play Sky Sprint press Down once from the initial home selection.
+Choose Barrelwing, Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge, then Cloudvine Drift. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. For Sky Sprint, open Barrelwing with A, then press Down and A. B returns from the selector. Use Start + Select to exit Sky Sprint.
 
 ### Cloudvine Drift
 
