@@ -1,0 +1,73 @@
+class Controls {
+    SDL_GameController* pad = nullptr;
+    bool ready = false, analog = false;
+    Buttons edges;
+    bool pressed(SDL_GameControllerButton b) const { return pad && SDL_GameControllerGetButton(pad,b); }
+    void connect() {
+        for (int i=0; !pad && i<SDL_NumJoysticks(); ++i)
+            if (SDL_IsGameController(i)) pad=SDL_GameControllerOpen(i);
+        ready=false;
+        analog=false;
+        edges={};
+        if (pad) SDL_Log("Gamepad connected");
+    }
+    SDL_JoystickID id() const { return SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)); }
+public:
+    Controls() { connect(); }
+    ~Controls() { if (pad) SDL_GameControllerClose(pad); }
+    bool connected() const { return pad!=nullptr; }
+    bool removed(const SDL_Event& e) const {
+        return pad && e.type==SDL_CONTROLLERDEVICEREMOVED && e.cdevice.which==id();
+    }
+    void handle(const SDL_Event& e) {
+        if (removed(e)) { SDL_GameControllerClose(pad); pad=nullptr; connect(); }
+        if (!pad && e.type==SDL_CONTROLLERDEVICEADDED) connect();
+        if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
+            ready=false; edges={};
+        }
+        if (ready && pad && e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.which==id()) {
+            switch(e.cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_A: edges.confirm=true; break;
+                case SDL_CONTROLLER_BUTTON_B: edges.back=true; break;
+                case SDL_CONTROLLER_BUTTON_START: edges.pause=true; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_UP: edges.up=true; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_DOWN: edges.down=true; break;
+            }
+        }
+        if (e.type==SDL_KEYDOWN && !e.key.repeat) {
+            switch(e.key.keysym.scancode) {
+                case SDL_SCANCODE_SPACE: case SDL_SCANCODE_RETURN: edges.confirm=true; break;
+                case SDL_SCANCODE_ESCAPE: edges.back=true; break;
+                case SDL_SCANCODE_P: edges.pause=true; break;
+                case SDL_SCANCODE_J: edges.dash=true; break;
+                case SDL_SCANCODE_UP: edges.up=true; break;
+                case SDL_SCANCODE_DOWN: edges.down=true; break;
+                default: break;
+            }
+        }
+    }
+    Buttons take(bool playing) {
+        Buttons k=edges; edges={};
+        const auto* keys=SDL_GetKeyboardState(nullptr);
+        k.jumpHeld=keys[SDL_SCANCODE_SPACE];
+        k.move=keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT];
+        k.vertical=keys[SDL_SCANCODE_DOWN]-keys[SDL_SCANCODE_UP];
+        if (!pad) return k;
+        float x=SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTX)/32768.f;
+        float y=SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTY)/32768.f;
+        if (!ready) {
+            ready=std::abs(x)<.18f && std::abs(y)<.18f;
+            for (int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)
+                if (pressed(SDL_GameControllerButton(i))) ready=false;
+            return {};
+        }
+        if (playing && k.back) { k.dash=true; k.back=false; }
+        k.jumpHeld |= pressed(SDL_CONTROLLER_BUTTON_A);
+        const int dx=pressed(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)-pressed(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        const int dy=pressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN)-pressed(SDL_CONTROLLER_BUTTON_DPAD_UP);
+        analog=std::abs(x)>(analog?.18f:.25f);
+        if (!k.move) k.move=dx ? dx : analog ? std::copysign((std::abs(x)-.18f)/.82f,x) : 0;
+        if (!k.vertical) k.vertical=dy ? dy : (y>.52f)-(y<-.52f);
+        return k;
+    }
+};

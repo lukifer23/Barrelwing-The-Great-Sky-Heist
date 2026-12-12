@@ -40,7 +40,7 @@ function objectRow(tile: number, object: ExportedObject) {
 await mkdir(out, { recursive: true });
 const keyedSprites = ['pip', 'slug', 'bee', 'ant', 'hopper', 'plant', 'acorn'];
 const keyedImages = [
-  'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_mountains', 'bg_forest_trees',
+  'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_clouds', 'bg_forest_mid', 'bg_forest_mountains', 'bg_forest_trees',
   'tree', 'spring', 'door', 'flag_a', 'flag_b', 'gem_blue', 'ui_heart', 'ui_heart_empty', 'ui_wing',
   'power_shield', 'power_nova', 'power_triple', 'power_magnet', 'ui_paw', 'ui_heart_gold',
   'barrel', 'barrel_fast', 'barrel_iron', 'vine',
@@ -60,6 +60,7 @@ const textureEntries = await Promise.all(assets.map(async asset => {
   return `{${quoted(asset.key)}, ${asset.frameWidth || info.width}, ${asset.frameHeight || info.height}, ${asset.frames}}`;
 }));
 
+// Package only declared assets. Old exports in the build tree must not ship.
 const cueNames = ['jump', 'flap', 'throw', 'hurt', 'coin', 'gem', 'checkpoint', 'stomp', 'life', 'bump', 'magic', 'defeat'] as const;
 for (const key of cueNames) {
   execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join('public', SFX[key]), '-ac', '1', '-ar', '22050',
@@ -96,3 +97,9 @@ await writeFile(path.join(out, 'acorn_trail.hpp'), [
   '',
 ].join('\n'));
 console.log(`Native campaign stages ${supported.map(stage => stage.recordId).join(', ')} exported to build/native/content`);
+
+await writeFile(path.join(out, 'runtime-files.txt'), [
+  ...assets.map(asset => asset.key + '.rgba'),
+  ...cueNames.map(name => name + '.wav'),
+  'title.pcm', 'forest.pcm',
+].sort().join('\n') + '\n');

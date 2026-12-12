@@ -40,7 +40,7 @@ printf 'tested' >game.next
 exit "$selection"
 SH
 chmod +x fake-home
-sed -e 's|^home=.*|home=./fake-home|' -e 's|^game=.*|game=game|' -e 's|^    second=.*|    second=second|' -e 's|^            overlay=.*|            overlay=absent|' -e '/^    sleep 1/,$d' "$OLDPWD/$wrapper" >launch
+sed -e 's|^native=.*|native=./native|' -e 's|^home=.*|home=./fake-home|' -e 's|^game=.*|game=game|' -e 's|^    second=.*|    second=second|' -e 's|^            overlay=.*|            overlay=absent|' -e '/^    sleep 1/,$d' "$OLDPWD/$wrapper" >launch
 echo fi >>launch
 doas() { printf '%s' "$3" >command; }
 export selection=10
@@ -52,5 +52,15 @@ export selection=14
 (set +e; . ./launch)
 grep -q 'mgba_libretro.so second$' command
 test "$(cat game)" = original
+mkdir -p native/content
+cp fake-home native/menu
+cp fake-home native/bw-campaign
+printf 'asset' >native/content/pip.rgba
+export selection=15
+(set +e; . ./launch)
+grep -Fxq './native/bw-campaign ./native/content /home/player/.local/bw-saves' command
+test "$(cat game)" = original
+rm native/content/pip.rgba native/menu native/bw-campaign
+rmdir native/content native
 rm fake-home launch command second
 echo 'Launch-time promotion and second cartridge isolation passed'

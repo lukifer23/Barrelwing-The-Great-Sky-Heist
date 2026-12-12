@@ -39,14 +39,40 @@ def render(active):
             raise ValueError(label)
         d.text((x,y),label,font=face,anchor=anchor,fill=color)
     # Handheld-safe margins and a single focus ring shared by all actions.
-    paired = active >= 5
-    extra = active == 10
-    if paired:
+    native = active>=11
+    paired = active>=18 if native else active>=5
+    extra = active==10
+    if native:
+        active=(active-11)%7
+    elif paired:
         active -= 5
     text(26,30,'GAMES',22,cream,title=True)
     d.line((162,30,420,30),fill='#304868',width=2)
-    text(613,29,'GAME BOY ADVANCE',17,mint,'rm')
-    if paired:
+    text(613,29,'BARRELWING' if native else 'GAME BOY ADVANCE',17,mint,'rm')
+    if native:
+        rows=[(6,'CAMPAIGN','ACORN TRAIL + BARREL BRIDGE'),(0,'SKY SPRINT','DELIVERIES + FAMILY CHALLENGE')]
+        if paired:
+            rows.append((5,second,'GAME BOY ADVANCE'))
+        stride=91 if paired else 137
+        for index,(page,label,sub) in enumerate(rows):
+            top=58+index*stride
+            mid=top+(stride-8)//2
+            selected=active==page
+            box((22,top,617,top+stride-8),'#1a3958' if selected else '#142d4b',gold if selected else '#305174',4,12)
+            if index<2:
+                icon=art.resize((66,66),Image.Resampling.LANCZOS)
+                im.paste(icon,(35,mid-33))
+            else:
+                box((38,mid-24,98,mid+24),deep,mint,2,5)
+                box((46,mid-16,90,mid+4),'#285474',mint,1,3)
+            size=21
+            while size>11 and d.textlength(label,font=font(size,index<2))>456:
+                size-=1
+            text(122,mid-13,label,size,gold if selected else cream,title=index<2)
+            text(122,mid+17,sub,16,mint)
+            if selected:
+                d.polygon([(590,mid-9),(602,mid),(590,mid+9)],fill=gold)
+    elif paired:
         box((22,58,617,223),'#142d4b',gold if active==0 else '#305174',4,16)
         icon=art.resize((140,140),Image.Resampling.LANCZOS)
         mask=Image.new('L',icon.size)
@@ -110,7 +136,7 @@ def render(active):
 
 
 with (out/'screens.h').open('w') as header:
-    for i in range(11):
+    for i in range(25):
         screen=render(i)
         screen.save(out/f'home-{i}.png')
         rgb=screen.tobytes()

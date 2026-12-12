@@ -1,5 +1,11 @@
+#ifdef BARRELWING_SDL2
+#include <SDL.h>
+#include <memory>
+#include "font.inc"
+#else
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#endif
 
 #include "acorn_trail.hpp"
 #include "journal.hpp"
@@ -40,19 +46,38 @@ public:
             if (!file.read(pixels.data(), pixels.size())) throw std::runtime_error(std::string("Truncated image ") + spec.key);
             auto* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
             check(texture, "Create texture");
-            check(SDL_UpdateTexture(texture, nullptr, pixels.data(), w * 4), "Upload texture");
+            const auto result = SDL_UpdateTexture(texture, nullptr, pixels.data(), w * 4);
+#ifdef BARRELWING_SDL2
+            check(result == 0, "Upload texture");
+#else
+            check(result, "Upload texture");
+#endif
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+#ifdef BARRELWING_SDL2
+            SDL_SetTextureScaleMode(texture, SDL_ScaleModeNearest);
+#else
             SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+#endif
             images.emplace(spec.key, Image{texture, float(spec.frameWidth), float(spec.frameHeight), spec.frames});
         }
     }
     ~Art() { for (auto& entry : images) SDL_DestroyTexture(entry.second.texture); }
 
+    void tint(std::string_view key, SDL_Color color) {
+        auto* texture = images.at(key).texture;
+        SDL_SetTextureColorMod(texture,color.r,color.g,color.b);
+        SDL_SetTextureAlphaMod(texture,color.a);
+    }
     void draw(std::string_view key, float x, float y, float w, float h, int frame = 0, bool flip = false) const {
         const auto& image = images.at(key);
         const SDL_FRect source{float(frame % image.frames) * image.w, 0, image.w, image.h};
         const SDL_FRect destination{std::round(x), std::round(y), w, h};
+#ifdef BARRELWING_SDL2
+        const SDL_Rect crop{int(source.x),0,int(source.w),int(source.h)};
+        SDL_RenderCopyExF(renderer,image.texture,&crop,&destination,0,nullptr,flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+#else
         SDL_RenderTextureRotated(renderer, image.texture, &source, &destination, 0, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+#endif
     }
     void sprite(std::string_view key, float x, float bottom, int frame = 0) const {
         const auto& image = images.at(key);
@@ -60,10 +85,26 @@ public:
     }
     void tile(std::string_view key, float x, float y, float w, float h) const {
         const SDL_FRect destination{std::round(x), std::round(y), w, h};
+#ifdef BARRELWING_SDL2
+        const auto& image = images.at(key);
+        for (int j=0; j<h && destination.y+j<height; j+=int(image.h)) {
+            if (destination.y+j+image.h<=0) continue;
+            for (int i=0; i<w && destination.x+i<width; i+=int(image.w)) {
+                if (destination.x+i+image.w<=0) continue;
+                SDL_Rect crop{0,0,int(std::min(image.w,w-i)),int(std::min(image.h,h-j))};
+                SDL_FRect dst{destination.x+i,destination.y+j,float(crop.w),float(crop.h)};
+                SDL_RenderCopyF(renderer,image.texture,&crop,&dst);
+            }
+        }
+#else
         SDL_RenderTextureTiled(renderer, images.at(key).texture, nullptr, 1, &destination);
+#endif
     }
 };
 
+#ifdef BARRELWING_SDL2
+#include "../tekko/audio.hpp"
+#else
 class Audio {
     struct Sample { SDL_AudioStream* stream = nullptr; Uint8* wave = nullptr; Uint32 bytes = 0; };
     Path directory;
@@ -135,11 +176,16 @@ public:
     }
 };
 
+#endif
+
 struct Buttons {
     bool confirm = false, back = false, pause = false, up = false, down = false, jumpHeld = false, dash = false, mute = false;
     float move = 0, vertical = 0;
 };
 
+#ifdef BARRELWING_SDL2
+#include "../tekko/controls.hpp"
+#else
 class Controls {
     SDL_Gamepad* pad = nullptr;
     Buttons edges;
@@ -218,9 +264,17 @@ public:
     }
 };
 
+#endif
+
+#ifdef BARRELWING_SDL2
+#include "../tekko/font.hpp"
+#endif
 class Game {
     enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat };
     SDL_Renderer* renderer;
+#ifdef BARRELWING_SDL2
+    PixelFont font{renderer};
+#endif
     Art art;
     Audio audio;
     Journal journal;
@@ -260,17 +314,27 @@ class Game {
 
     void text(std::string_view label, float x, float y, SDL_Color color = cream, float scale = 1, bool center = false) {
         if (center) x -= float(label.size()) * 4 * scale;
+#ifdef BARRELWING_SDL2
+        font.draw(label,x,y,color,scale);
+#else
         SDL_SetRenderScale(renderer, scale, scale);
         SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
         SDL_RenderDebugText(renderer, std::floor(x / scale), std::floor(y / scale), std::string(label).c_str());
         SDL_SetRenderScale(renderer, 1, 1);
+#endif
     }
     void panel(float x, float y, float w, float h) {
         const SDL_FRect box{x, y, w, h};
         SDL_SetRenderDrawColor(renderer, 20, 26, 46, 245);
+#ifdef BARRELWING_SDL2
+        SDL_RenderFillRectF(renderer, &box);
+        SDL_SetRenderDrawColor(renderer, 240, 192, 96, 255);
+        SDL_RenderDrawRectF(renderer, &box);
+#else
         SDL_RenderFillRect(renderer, &box);
         SDL_SetRenderDrawColor(renderer, 240, 192, 96, 255);
         SDL_RenderRect(renderer, &box);
+#endif
     }
     void menu(int y, std::initializer_list<std::string> lines) {
         int index = 0;
@@ -285,6 +349,15 @@ class Game {
         const auto& p = journal.save.profiles[index];
         return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
     }
+    void fill(float x,float y,float w,float h,SDL_Color c) {
+        SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,c.a);
+        const SDL_FRect rect{std::round(x),std::round(y),w,h};
+#ifdef BARRELWING_SDL2
+        SDL_RenderFillRectF(renderer,&rect);
+#else
+        SDL_RenderFillRect(renderer,&rect);
+#endif
+    }
     void drawStage(float camera, float top) {
         for (const auto& block : campaign->stage.terrain) {
             if (block.x + block.w < camera || block.x > camera + width) continue;
@@ -297,7 +370,18 @@ class Game {
         }
         for (const auto& entity : campaign->entities) {
             if (entity.object.kind != ObjectKind::ladder) continue;
-            art.tile("vine", entity.x - camera - 8, entity.y - top, 16, entity.object.parameter);
+            const float x=entity.x-camera, y=entity.y-top, length=entity.object.parameter;
+            if(x < -16 || x > width+16 || y>height || y+length<0) continue;
+            // The vine sprite is a curved garland. Give the climbable span continuous rails.
+            for(int side : {-1,1}) {
+                fill(x+side*8-2,y,5,length,{48,33,30,255});
+                fill(x+side*8-1,y,2,length,gold);
+            }
+            for(float rung=4; rung<length; rung+=9) {
+                fill(x-8,y+rung,17,4,{52,29,33,255});
+                fill(x-7,y+rung,15,2,cream);
+            }
+            art.draw("vine",x-17,y-4,34,21);
         }
         for (const auto& entity : campaign->entities) {
             if (entity.removed || entity.x < camera - 120 || entity.x > camera + width + 120) continue;
@@ -316,8 +400,13 @@ class Game {
                 art.draw("plank", x - spec.parameter / 2 + (entity.timer % 2), y, spec.parameter, 12);
                 if (entity.timer) {
                     SDL_SetRenderDrawColor(renderer, gold.r, gold.g, gold.b, 255);
+#ifdef BARRELWING_SDL2
+                    SDL_RenderDrawLineF(renderer,x-10,y,x-7,y+8);
+                    SDL_RenderDrawLineF(renderer,x+5,y,x+8,y+7);
+#else
                     SDL_RenderLine(renderer, x - 10, y, x - 7, y + 8);
                     SDL_RenderLine(renderer, x + 5, y, x + 8, y + 7);
+#endif
                 }
                 break;
             case ObjectKind::barrelSpawner:
@@ -332,9 +421,14 @@ class Game {
             art.draw(barrel.variant == "fast" ? "barrel_fast" : "barrel", barrel.x - camera - 9, barrel.y - top - 9, 18, 18);
         }
         const auto& p = campaign->courier;
-        const auto anim = campaign->isClimbing() ? content::pip_climb
+        const auto anim = campaign->protectedNow() && campaign->progress.ticks % 12 < 4 ? content::pip_hurt
+            : campaign->isClimbing() ? content::pip_climb
             : !p.grounded ? content::pip_jump : std::abs(p.vx) > 8 ? content::pip_run : content::pip_idle;
         const auto frame = anim.first + (campaign->progress.ticks * anim.rate / 60) % (anim.last - anim.first + 1);
+        if(campaign->dashing()) {
+            for(int j=1;j<=3;++j)
+                fill(p.x-camera-p.facing*(14+j*6)-5,p.y-top-6-j*5,12,2,cyan);
+        }
         art.draw("pip", p.x - camera - 28, p.y - top - 35, 57, 45, int(frame), p.facing < 0);
     }
     void hud() {
@@ -345,7 +439,29 @@ class Game {
         text("ACORNS " + std::to_string(campaign->progress.coins), 182, 18, gold);
         text("FLAPS " + std::to_string(campaign->courier.flaps), 278, 18, cyan);
         text(campaign->dashReady() ? "DASH READY" : "RECHARGING", 359, 18);
-        const auto hint = campaign->hint(controls.connected());
+        int left=16;
+        auto badge=[&](std::string_view icon,int remaining) {
+            if(remaining<=0) return;
+            panel(float(left),51,54,20);
+            art.draw(icon,float(left+3),54,14,14);
+            text(std::to_string((remaining+59)/60)+"s",float(left+21),57,gold);
+            left+=58;
+        };
+        badge("ui_paw",campaign->priorityTicks());
+        badge("power_triple",campaign->tripleTicks());
+        badge("power_magnet",campaign->magnetTicks());
+        if(campaign->comboStreak()>1) {
+            panel(402,51,65,20);
+            text("RUN X"+std::to_string(campaign->comboStreak()),409,57,gold);
+        }
+        auto hint = campaign->hint(controls.connected());
+#ifdef BARRELWING_SDL2
+        hint = campaign->hint(true);
+        if (hint.starts_with("PUSH THE STICK RIGHT")) hint="RIGHT TO RUN   A JUMP   B DASH   START PAUSE";
+        else if (hint.starts_with("PUSH THE STICK UP")) hint="UP / DOWN TO CLIMB   A TO JUMP OFF";
+        else if (hint.starts_with("RELEASE JUMP")) hint="TAP A AGAIN IN THE AIR FOR A FLAP";
+        else if (hint.starts_with("TAP DASH")) hint="B DASH THROUGH ENEMIES   LAND TO REFILL FLAPS";
+#endif
         if (!hint.empty()) {
             panel(8, 307, 464, 37);
             const auto split = hint.size() > 54 ? hint.rfind(' ', 54) : std::string_view::npos;
@@ -360,10 +476,19 @@ public:
     void handle(const SDL_Event& event) {
         const bool disconnected = controls.removed(event);
         controls.handle(event);
-        if ((disconnected || event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST) && screen == Screen::play) pause();
+#ifdef BARRELWING_SDL2
+        const bool lost = event.type==SDL_APP_WILLENTERBACKGROUND ||
+            (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST);
+#else
+        const bool lost = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
+#endif
+        if ((disconnected || lost) && screen == Screen::play) pause();
     }
     bool step() {
-        const auto keys = controls.take(screen == Screen::play);
+        return advance(controls.take(screen == Screen::play));
+    }
+    const Campaign& active() const { return campaign.value(); }
+    bool advance(const Buttons& keys) {
         if (recovering) {
             recoveryChoice = (recoveryChoice + 3 + int(keys.down) - int(keys.up)) % 3;
             if (keys.back || (keys.confirm && recoveryChoice == 1)) recovering = false;
@@ -448,9 +573,19 @@ public:
         const float camera = campaign ? std::clamp(campaign->courier.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
         const float top = campaign && campaign->stage.height > height
             ? std::clamp(campaign->courier.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
-        art.tile("bg_forest_sky", 0, 0, width, height);
-        art.tile("bg_forest_mountains", -std::fmod(camera * 0.16f, 256.0f), 111, width + 256, 172);
-        art.tile("bg_forest_trees", -std::fmod(camera * 0.38f, 256.0f), 177, width + 256, 183);
+        const bool bridge=campaign && campaign->stage.id==2;
+        fill(0,0,width,height,bridge ? SDL_Color{61,89,110,255} : SDL_Color{142,215,255,255});
+        art.tint("bg_forest_clouds",bridge ? SDL_Color{255,195,138,190} : SDL_Color{255,255,255,255});
+        art.tile("bg_forest_clouds",-std::fmod(camera*.06f,160.f),0,width+160,208);
+        art.tint("bg_forest_mountains",{160,209,229,150});
+        art.tile("bg_forest_mountains",-std::fmod(camera*.14f,160.f),50,width+160,208);
+        if(bridge) {
+            art.tint("bg_forest_mid",{168,210,184,160});
+            art.tile("bg_forest_mid",-std::fmod(camera*.24f,384.f),120,width+384,240);
+        }
+        art.tint("bg_forest_trees",{130,155,157,255});
+        art.tile("bg_forest_trees",-std::fmod(camera*.38f,160.f),112,width+160,208);
+        fill(0,320,width,40,{13,44,68,255});
         if (campaign) drawStage(camera, top);
         switch (screen) {
         case Screen::title:
@@ -459,7 +594,8 @@ public:
             text("THE GREAT SKY HEIST", 240, 114, gold, 2, true);
             art.draw("pip", 211, 130, 57, 45, SDL_GetTicks() / 100 % 8);
             menu(190, {"PLAY", "EXIT"});
-            text("NATIVE CAMPAIGN PREVIEW", 240, 280, cyan, 1, true);
+            text("CAMPAIGN   /   TWO DELIVERIES", 240, 267, cyan, 1, true);
+            text(controls.connected() ? "A  SELECT     B  BACK" : "ENTER  SELECT     ESC  BACK", 240, 286, gold, 1, true);
             break;
         case Screen::profiles:
             panel(58, 51, 364, 255);
@@ -467,14 +603,18 @@ public:
             menu(119, {profileLabel(0), profileLabel(1), profileLabel(2)});
             text("PIP / SQUIRREL COURIER", 240, 257, gold, 1, true);
             break;
-        case Screen::delivery:
+        case Screen::delivery: {
             panel(58, 56, 364, 250);
             text("VERDANT CANOPY", 240, 80, cream, 2, true);
-            text(profile().run && profile().run->stageId == 2 ? content::stages[1].title : content::stages[0].title, 240, 119, gold, 1, true);
+            const auto& stage = content::stages[profile().run ? profile().run->stageId==2 : profile().bridgeUnlocked && choice==1];
+            text(stage.title, 240, 115, gold, 1, true);
+            text(stage.intro, 240, 133, cream, 1, true);
+            text(controls.connected() ? "A JUMP / FLAP   B DASH   START PAUSE" : "SPACE JUMP / FLAP   J DASH   P PAUSE", 240, 272, cyan, 1, true);
             if (profile().run) menu(153, {"RESUME DELIVERY", "RESTART DELIVERY", "PROFILES"});
             else if (profile().bridgeUnlocked) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "PROFILES"});
             else menu(153, {"START DELIVERY", "PROFILES"});
             break;
+        }
         case Screen::restart:
             panel(53, 95, 374, 174);
             text("REPLACE CHECKPOINT?", 240, 116, cream, 2, true);
@@ -509,7 +649,7 @@ public:
 };
 }
 
-#ifndef BARRELWING_FRONTEND_TEST
+#if !defined(BARRELWING_FRONTEND_TEST) && !defined(BARRELWING_SDL2)
 int main(int argc, char** argv) {
     try {
         check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD), "Initialize SDL");

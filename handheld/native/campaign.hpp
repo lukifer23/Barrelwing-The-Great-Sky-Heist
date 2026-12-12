@@ -72,6 +72,10 @@ public:
     bool dashReady() const { return dashCooldown == 0; }
     bool protectedNow() const { return invulnerability > 0; }
     bool hasShield() const { return shield; }
+    int priorityTicks() const { return priority; }
+    int magnetTicks() const { return magnet; }
+    int tripleTicks() const { return triple; }
+    int comboStreak() const { return comboTimer ? combo : 0; }
     bool isClimbing() const { return ladder != nullptr; }
 
     const StageData& stage;

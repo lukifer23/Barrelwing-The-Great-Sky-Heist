@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-out=artifacts/tekko-home
+out=${TEKKO_HOME_OUT:-artifacts/tekko-home}
 tools=artifacts/tekko-tools/python
 sdk=${TEKKO_SDK:?Provide the private target SDL2 and zlib library directory}
 test -f "$sdk/libSDL2.so" && test -f "$sdk/libz.so"

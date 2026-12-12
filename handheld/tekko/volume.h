@@ -52,6 +52,7 @@ static bool changed(struct Volume *v) {
 
 // The only output to RetroArch is a local SHOW_MSG on a private pipe.
 // Watch the pipe for closure so normal emulator exit also releases the helper.
+#ifndef BW_CAMPAIGN_MIXER
 static int messages(bool probe) {
     struct Volume v=mixer();
     if (v.fd<0) return 1;
@@ -70,3 +71,4 @@ static int messages(bool probe) {
     close(v.fd);
     return 0;
 }
+#endif
