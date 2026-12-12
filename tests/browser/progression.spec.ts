@@ -452,6 +452,15 @@ test('Gale selection, gate spacing on resize and a one-hit result preserve separ
       spaced: s.gates.every((g: any, i: number) => i === 0 || g.x - s.gates[i - 1].x >= 145) };
   });
   expect(gates).toEqual({ hearts: 1, narrow: true, spaced: true });
+  for (let i = 0; i < 60; i++) {
+    await page.waitForFunction(() => {
+      const s = (window as any).__game.scene.getScene('SkySprint');
+      return s.overMenu || s.run?.blocked === 'rise';
+    });
+    if (await page.evaluate(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu)) break;
+    await page.keyboard.down('Space'); await page.waitForTimeout(70);
+    await page.keyboard.up('Space'); await page.waitForTimeout(100);
+  }
   await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
   const records = await page.evaluate(() => {
     const g = (window as any).__game, { bonusBest, galeBest } = g.registry.get('saves').get();

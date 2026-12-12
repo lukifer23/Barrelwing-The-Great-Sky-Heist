@@ -150,6 +150,12 @@ class Emulator:
                 output.extend((red, green, blue))
         path.write_bytes(f'P6\n{width} {height}\n255\n'.encode() + output)
         colors = len(set(zip(output[0::3], output[1::3], output[2::3])))
+        if path.stem == 'spikes':
+            # The pilot captures the approaching bed near screen x=105.
+            patch = b''.join(output[(y*240+88)*3:(y*240+120)*3] for y in range(131,146))
+            pixels = list(zip(patch[::3], patch[1::3], patch[2::3]))
+            require(sum(r > 245 and 40 <= g <= 60 and b < 10 for r,g,b in pixels) >= 24, 'Missing spike teeth')
+            require(sum(r > 245 and g > 240 and b > 225 for r,g,b in pixels) >= 12, 'Missing spike tips')
         # Verify white instructions and the gold selection in their own bands.
         require(colors >= 16, path)
         bands = {"results": [14, 32, 54, 70, 88, 105, 125, 142],
@@ -167,8 +173,8 @@ class Emulator:
         require(0 <= count <= 8)
         start = self.labels['gates']
         data = ct.string_at(self.address(start, count * 32), count * 32)
-        return [(x / 4096, gap, size, bool(coins)) for x, gap, size, coins in
-                struct.iter_unpack('<iiiB19x', data)]
+        return [(x / 4096, gap, size, bool(coins), bool(spikes)) for x, gap, size, coins, spikes in
+                struct.iter_unpack('<iiiB5xB13x', data)]
 
     def capture(self, trace):
         tick = self.number('frame_counter')
@@ -201,6 +207,28 @@ def course_code(seed, category):
     return ''.join(alphabet[(bits >> shift) & 31] for shift in (25, 20, 15, 10, 5, 0))
 
 
+def land_on_spikes(game, trace, out=None):
+    # Only tap when a lower pillar prevents progress. Coast onto each hazard.
+    hearts = game.number('hearts')
+    for _ in range(10000):
+        gates = game.gate_list()
+        y = game.number('player_y') / 4096
+        stuck = any(x == 136 and y > gap + size // 2 + 3 for x, gap, size, *_ in gates)
+        tap = stuck and game.number('elapsed_ms') - game.number('last_flap_ms') >= 150
+        if out and any(g[4] and 112 < g[0] < 118 for g in gates):
+            game.screenshot(out / 'spikes.ppm')
+        game.run(1, *([A] if tap and A not in game.keys else []))
+        if trace is not None:
+            game.capture(trace)
+        if hearts != game.number('hearts'):
+            require(game.number('hearts') == hearts - 1 and game.number('player_y') > 219 * 4096
+                    and any(g[4] and -8 < g[0] < 44 for g in gates), 'Damage outside spike bed')
+            hearts -= 1
+            if not hearts:
+                return
+    raise AssertionError(('Did not reach spikes', hearts, gates, y))
+
+
 def pilot(game, trace, limit):
     for frame in range(limit):
         if game.number('current_state') != PLAY:
@@ -211,6 +239,8 @@ def pilot(game, trace, limit):
         gates = game.gate_list()
         prediction = next((gate for gate in gates if gate[0] > 88), None)
         target = 143 if prediction is None else prediction[1] + 9
+        if any(g[4] and -10 < g[0] < 110 for g in gates):
+            target = min(target, 160)
         remaining = elapsed - game.number('last_flap_ms')
         tap = remaining >= 150 and y + max(0, speed_y) * 0.04 > target + 4
         game.advance(trace, *([A] if tap and A not in game.keys else []))
@@ -256,32 +286,17 @@ def main():
     for keys in [(START,), (START,), (), ()]:
         game.advance(classic_trace, *keys)
     require(state() == PLAY)
+    for _ in range(400):
+        game.advance(classic_trace)
+    stopped = game.number('distance')
+    require(game.gate_list()[0][0] == 136 and game.number('hearts') == 3)
+    for _ in range(200):
+        game.advance(classic_trace)
+    require(game.number('distance') == stopped and game.number('hearts') == 3)
+    game.screenshot(out / 'safe-pillar.ppm')
     classic = pilot(game, classic_trace, 4100)
-    require(classic['passed'] >= 30 and classic['acornPoints'] > 0)
-    # Deliberately collide with three separate pillars. Stay pressed
-    # against each of the first two well past the old damage cooldown.
-    for hearts in (2, 1, 0):
-        for _ in range(900):
-            if state() != PLAY or game.number('hearts') == hearts:
-                break
-            game.advance(classic_trace)
-        require(game.number('hearts') == hearts, 'Missing distinct gate impact')
-        if hearts == 0:
-            break
-        stopped = game.number('distance')
-        for frame in range(200):
-            game.advance(classic_trace)
-            if frame == 8:
-                game.screenshot(out / f'hit-{hearts}.ppm')
-        require(state() == PLAY and game.number('hearts') == hearts and game.number('distance') == stopped,
-                'A held collision must not drain hearts or pass through')
-        passes = game.number('passed_count')
-        for _ in range(240):
-            if game.number('passed_count') > passes:
-                break
-            pilot(game, classic_trace, 1)
-        require(game.number('passed_count') > passes and game.number('hearts') == hearts,
-                'Recovering from a collision failed')
+    require(classic['passed'] >= 33 and classic['acornPoints'] > 0 and classic['heartsRemaining'] == 3, classic)
+    land_on_spikes(game, classic_trace, out)
     require(state() == OVER)
     require(game.samples > 0)
     # Freeze the trace at defeat. Only advance presentation from here.
@@ -396,10 +411,7 @@ def main():
     gale = pilot(game, gale_trace, 4100)
     require(gale['passed'] >= 30 and gale['acornPoints'] > 0)
     game.screenshot(out / 'gale.ppm')
-    for _ in range(1000):
-        if state() != PLAY:
-            break
-        game.advance(gale_trace)
+    land_on_spikes(game, gale_trace)
     require(state() == OVER and game.number('hearts') == 0)
     game.run(6)
     missed = game.number('missed_frames')
@@ -415,7 +427,7 @@ def main():
     require(game.save() == family and game.number("saved") == score)
     # The seeded Gale run may set a course record but must leave ordinary Gale untouched.
     require(struct.unpack_from("<II", family, 256 + 16 + 8) ==
-            (0xc0000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
+            (0x40000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
 
     # Fill a valid v2 ring at the wrap boundary, then finish an ordinary Gale flight.
     full = bytearray(family)
@@ -429,26 +441,22 @@ def main():
     require(state() == READY and game.number("class_index") == 1)
     ordinary_seed = game.number("run_seed")
     game.tap(A)
-    for _ in range(1200):
-        if state() == OVER:
-            break
-        game.run(1)
-    require(state() == OVER, "Ordinary Gale did not finish")
-    require(game.number('passed_count') == 0, 'Missed gate counted as passed')
+    land_on_spikes(game, None)
+    require(state() == OVER and game.number('passed_count') >= 2, 'Gale must reach spikes')
     game.run(6)
     ordinary = game.save()
     ordinary_score = game.number("score")
     require(ordinary_score > 0 and struct.unpack_from("<II", ordinary, 136) == (score, ordinary_score))
     require(ordinary[144:232] == full[272:360], "Unrelated course records changed")
-    require(struct.unpack_from("<III", ordinary, 232) == (0xc0000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
+    require(struct.unpack_from("<III", ordinary, 232) == (0x40000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
             "Full course ring did not evict slot 11 and wrap")
     for _ in range(2):
         game.power_cycle(ordinary)
         require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
                 (score, ordinary_score), "Ordinary bests changed on cold boot")
     (out / 'replay.json').write_text(json.dumps([
-        {'ruleset': 3, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
-        {'ruleset': 3, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
+        {'ruleset': 4, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
+        {'ruleset': 4, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
     rom_hash = hashlib.sha256(Path(config.rom).read_bytes()).hexdigest()
     elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()

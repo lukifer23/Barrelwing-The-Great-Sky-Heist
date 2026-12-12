@@ -138,29 +138,58 @@ test('persistent object IDs survive unrelated authored insertions', async () => 
   }
 });
 
-test('Classic starts gently and a solid gate stops travel even during protection', async () => {
+test('Classic starts gently and a solid gate stops travel without damage', async () => {
   const { SprintRun } = await import('../src/game/data/sprint/run');
   const run = new SprintRun(323245, 'classic');
   for (let i = 0; i < 240; ++i) run.step(false);
   assert.equal(run.hearts, 3);
   assert.ok(run.distance < 320);
   for (let i = 0; i < 150 && run.hearts === 3; ++i) run.step(false);
-  assert.equal(run.hearts, 2);
+  assert.equal(run.hearts, 3);
   const stopped = run.rawDistance;
   assert.equal(run.gates[0].x - run.distance, 136);
   assert.equal(run.blocked, 'rise');
   for (let i = 0; i < 360; ++i) assert.equal(run.step(false).hit, false);
   assert.equal(run.rawDistance, stopped);
   assert.equal(run.passes, 0);
-  assert.equal(run.hearts, 2);
+  assert.equal(run.hearts, 3);
   for (let i = 0; i < 160 && run.passes === 0; ++i) {
     run.step(run.y + Math.max(0, run.velocity) * 0.04 > run.gates[0].gapY + 13);
   }
   assert.equal(run.passes, 1);
   assert.ok(run.rawDistance > stopped);
+  assert.equal(run.hearts, 3);
+  for (let i = 0; i < 1000 && run.hearts === 3; ++i) run.step(run.blocked === 'rise');
   assert.equal(run.hearts, 2);
-  for (let i = 0; i < 450 && run.hearts === 2; ++i) run.step(false);
-  assert.equal(run.hearts, 1, 'a later gate can still hurt');
-  for (let i = 0; i < 300; ++i) run.step(false);
-  assert.equal(run.hearts, 1);
+  assert.ok(run.passes >= 2 && run.y > 219);
+  for (let i = 0; i < 100; ++i) run.step(false);
+  assert.equal(run.hearts, 2);
+});
+
+test('both lips of a Sprint gap are safe and only an exposed spike bed deals damage', async () => {
+  const { SprintRun, SPIKE_OFFSET, SPRINT_COURIER_X } = await import('../src/game/data/sprint/run');
+  for (const mode of ['classic', 'gale'] as const) {
+    for (const y of [80, 236]) {
+      const run = new SprintRun(27, mode);
+      const initial = run.hearts;
+      const gate = run.gates[0];
+      run.rawDistance = (gate.x - SPRINT_COURIER_X) * 4096;
+      run.rawY = y * 4096;
+      assert.equal(run.step(false).hit, false);
+      assert.equal(run.hearts, initial);
+      assert.equal(run.protectionMs, 0);
+      assert.ok(run.y >= gate.gapY - Math.floor(gate.gapH / 2) + 21);
+      assert.ok(run.y <= gate.gapY + Math.floor(gate.gapH / 2) + 3);
+    }
+    const run = new SprintRun(27, mode);
+    while (!run.gates.some(g => g.spikes) && run.tick < 300) run.step(false);
+    const bed = run.gates.find(g => g.spikes)!;
+    run.rawDistance = (bed.x + SPIKE_OFFSET - SPRINT_COURIER_X) * 4096;
+    run.rawY = 215 * 4096;
+    run.rawVelocity = 0;
+    assert.equal(run.step(false).hit, false);
+    run.rawY = 236 * 4096;
+    assert.equal(run.step(false).hit, true);
+    assert.equal(run.step(false).hit, false);
+  }
 });

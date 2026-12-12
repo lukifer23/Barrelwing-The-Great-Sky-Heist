@@ -1,5 +1,9 @@
 # Barrelwing handheld builds
 
+## Flying through gates
+
+Ordinary pillars stop travel without damage. Tap A repeatedly to climb from a low stop or release it to descend from a high stop. Red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
+
 ## GBA Sky Sprint edition
 
 The GBA ROM contains Classic and Gale Sky Sprint, unscored Practice and Family Challenge. See [controls and exit](TEKKO_ONE.md). The web and Android game contains the campaign, Trials and Barrel Brawl. The separate SDL desktop preview runs the portable native campaign code.
@@ -35,7 +39,7 @@ python3 scripts/validate-gba.py \
 npx tsx scripts/verify-sprint-replay.ts artifacts/gba-emulator/replay.json
 ~~~
 
-The emulator harness drives joypad input and reads gameplay counters. It checks both classes over 30 gates, collects acorns, reaches lethal collisions, pauses and resumes, enters a Gale code, retries Classic and reloads SRAM. The replay compares the terminal frame, positions, gate passes, acorns, damage and score with the TypeScript simulation.
+The emulator harness drives joypad input and reads gameplay counters. It checks both classes over 30 gates, collects acorns, reaches lethal spike beds, pauses and resumes, enters a Gale code, retries Classic and reloads SRAM. The replay compares the terminal frame, positions, gate passes, acorns, damage and score with the TypeScript simulation.
 
 ## Desktop native preview
 

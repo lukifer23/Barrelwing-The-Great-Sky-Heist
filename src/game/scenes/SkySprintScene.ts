@@ -4,7 +4,7 @@ import { SPRINT_CLASSES, type SprintClass } from '../data/sprint';
 import { FONT_SMALL } from '../config';
 import { actionGlyph } from '../data/inputLabels';
 import { SPRINT_CANONICAL } from '../data/sprint/course';
-import { SprintRun, SPRINT_COURIER_X, type RunGate } from '../data/sprint/run';
+import { SPIKE_OFFSET, SprintRun, SPRINT_COURIER_X, type RunGate } from '../data/sprint/run';
 import { CODE_ALPHABET, decodeChallenge, encodeChallenge, newSprintSeed, type Challenge } from '../data/sprint/challenge';
 import { Player } from '../player/Player';
 import { InputManager } from '../systems/InputManager';
@@ -15,6 +15,7 @@ import { addPanel, Menu } from '../ui/Menu';
 import { bindGamepadActions } from '../ui/MenuInput';
 
 interface Gate {
+  spikes?: Phaser.GameObjects.Graphics;
   x: number;
   index: number;
   gapY: number;
@@ -453,7 +454,7 @@ export class SkySprintScene extends Phaser.Scene {
     for (let i = this.gates.length - 1; i >= 0; i--) {
       const gate = this.gates[i];
       if (active.some(spec => spec.index === gate.index)) continue;
-      gate.top.destroy(); gate.bottom.destroy(); gate.trimTop.destroy(); gate.trimBottom.destroy();
+      gate.spikes?.destroy(); gate.top.destroy(); gate.bottom.destroy(); gate.trimTop.destroy(); gate.trimBottom.destroy();
       this.gates.splice(i, 1);
     }
     for (const spec of active) {
@@ -463,6 +464,7 @@ export class SkySprintScene extends Phaser.Scene {
       const w = SPRINT_CANONICAL.gateWidth * scale;
       const gapTop = (spec.gapY - Math.floor(spec.gapH / 2)) * scale;
       const gapBottom = (spec.gapY + Math.floor(spec.gapH / 2)) * scale;
+      gate.spikes?.setPosition(x + SPIKE_OFFSET * scale, top + 236 * scale).setScale(scale);
       gate.top.setPosition(x, top).setSize(w, gapTop);
       gate.bottom.setPosition(x, top + gapBottom).setSize(w, SPRINT_CANONICAL.height * scale - gapBottom);
       gate.trimTop.setPosition(x, top + gapTop).setSize(w, 3 * scale);
@@ -490,9 +492,18 @@ export class SkySprintScene extends Phaser.Scene {
   private drawGate(spec: RunGate): Gate {
     const top = this.add.tileSprite(0, 0, 34, 1, 'storm_fill').setOrigin(0.5, 0).setDepth(6);
     const bottom = this.add.tileSprite(0, 0, 34, 1, 'storm_fill').setOrigin(0.5, 0).setDepth(6);
-    const trimTop = this.add.rectangle(0, 0, 34, 3, 0xe4546a, 0.85).setDepth(7);
-    const trimBottom = this.add.rectangle(0, 0, 34, 3, 0xe4546a, 0.85).setDepth(7);
-    const gate = { x: spec.x, index: spec.index, gapY: spec.gapY, gapH: spec.gapH, top, bottom, trimTop, trimBottom };
+    const trimTop = this.add.rectangle(0, 0, 34, 3, 0x4edac5, 0.85).setDepth(7);
+    const trimBottom = this.add.rectangle(0, 0, 34, 3, 0x4edac5, 0.85).setDepth(7);
+    const spikes = spec.spikes ? this.add.graphics().setDepth(7) : undefined;
+    if (spikes) {
+      spikes.fillStyle(0x461336).fillRect(-16, -5, 32, 6);
+      for (const x of [-10, 0, 10]) {
+        spikes.lineStyle(2, 0x461336).strokeTriangle(x - 5, -3, x, -20, x + 5, -3);
+        spikes.fillStyle(0xff3048).fillTriangle(x - 5, -3, x, -20, x + 5, -3);
+        spikes.fillStyle(0xfff4bf).fillTriangle(x - 2, -13, x, -20, x + 2, -13);
+      }
+    }
+    const gate = { spikes, x: spec.x, index: spec.index, gapY: spec.gapY, gapH: spec.gapH, top, bottom, trimTop, trimBottom };
     this.gates.push(gate);
     return gate;
   }

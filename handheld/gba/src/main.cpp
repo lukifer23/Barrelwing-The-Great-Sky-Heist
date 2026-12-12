@@ -21,6 +21,7 @@
 #include "bn_sprite_items_acorn.h"
 #include "bn_sprite_items_storm_fill.h"
 #include "bn_sprite_items_ui_heart.h"
+#include "bn_sprite_items_spikes.h"
 #include "bn_regular_bg_items_bg_storm_sky.h"
 #include "bn_regular_bg_items_bg_storm_mid.h"
 #include "bn_regular_bg_items_bg_storm_trees.h"
@@ -84,7 +85,8 @@ namespace
         bool has_acorns = false;
         bool taken[3] = { false, false, false };
         bool passed = false;
-        bool hit = false;
+        bool spike_hit = false;
+        bool spikes = false;
         int acorn_y[3] = { 0, 0, 0 };
     };
 
@@ -124,6 +126,8 @@ namespace
     int last_blocked = 0;
 
     gate_runtime gates[gate_pool];
+    constexpr int spike_offset = 96;
+    int spawned_count = 0;
     int gate_count = 0;
 
     char code_chars[6] = { '0', '0', '0', '0', '0', '0' };
@@ -133,6 +137,7 @@ namespace
 
     bn::optional<bn::sprite_ptr> pip;
     bn::vector<bn::sprite_ptr, acorn_pool> acorn_sprites;
+    bn::vector<bn::sprite_ptr, gate_pool> spike_sprites;
     bn::vector<bn::sprite_ptr, gate_pool> gate_tops;
     bn::vector<bn::sprite_ptr, gate_pool> gate_bottoms;
     bn::vector<bn::sprite_ptr, 3> heart_sprites;
@@ -183,6 +188,7 @@ namespace
         pip->set_visible(false);
         for(int i = 0; i < gate_pool; ++i)
         {
+            spike_sprites[i].set_visible(false);
             gate_tops[i].set_visible(false);
             gate_bottoms[i].set_visible(false);
         }
@@ -291,7 +297,7 @@ namespace
         highlight(training ? "PRACTICE" : current_class.label, -42);
         if(training) write_text("NO SCORE / ENDLESS TRIES", -25);
         else write_text(run_code(), -25);
-        write_text(training ? "FLY THROUGH THE GAPS" : "PILLAR HIT = 1 HEART LOST", -8);
+        write_text(training ? "FLY THROUGH THE GAPS" : "PILLARS SAFE / AVOID SPIKES", -8);
         write_text("TAP A TO RISE / LET GO TO FALL", 12);
         highlight("A  FLY   B  BACK", 30);
     }
@@ -311,7 +317,7 @@ namespace
         text_sprites.clear();
         text_generator.set_center_alignment();
         write_text(challenge_mode ? "CHALLENGE OVER" : "SPRINT OVER", -66);
-        highlight("PILLAR HIT / NO HEARTS", -48);
+        highlight("SPIKE HIT / NO HEARTS", -48);
         write_text("SCORE " + bn::to_string<48>(score), -26);
         write_text("DISTANCE " + bn::to_string<48>(distance.round_integer()) + "m", -10);
         write_text("COURSE BEST " + bn::to_string<48>(saved.challenge_best(run_seed, class_index)), 8);
@@ -328,7 +334,7 @@ namespace
         {
             text_generator.set_center_alignment();
             if(training) highlight("PRACTICE   START  PAUSE", -70);
-            else highlight(invulnerable_ms > 0 ? "HIT / LOST 1 HEART" : "BLOCKED", -72);
+            else highlight("BLOCKED", -72);
             if(blocked) highlight(blocked > 0 ? "TAP A TO CLIMB" : "LET GO TO DROP", 70);
             else write_text("TAP A TO FLY THROUGH GAPS", 70);
             return;
@@ -366,6 +372,7 @@ namespace
         passed_count = 0;
         distance = 0;
         frame_counter = 0;
+        spawned_count = 0;
         gate_count = 0;
         last_hud_score = -1;
         last_hud_distance = -1;
@@ -398,7 +405,8 @@ namespace
         gate.gap_h = next.gap_h;
         gate.has_acorns = next.has_acorns;
         gate.passed = false;
-        gate.hit = false;
+        gate.spike_hit = false;
+        gate.spikes = !training && spawned_count++ % 3 == 1;
         for(int i = 0; i < 3; ++i)
         {
             gate.acorn_y[i] = next.acorn_y[i];
@@ -419,7 +427,7 @@ namespace
         int write = 0;
         for(int read = 0; read < gate_count; ++read)
         {
-            if(gates[read].x > bn::fixed(-50))
+            if(gates[read].x > bn::fixed(-120))
             {
                 if(write != read)
                 {
@@ -437,6 +445,7 @@ namespace
         {
             if(i >= gate_count)
             {
+                spike_sprites[i].set_visible(false);
                 gate_tops[i].set_visible(false);
                 gate_bottoms[i].set_visible(false);
                 for(int j = 0; j < 3; ++j)
@@ -446,6 +455,9 @@ namespace
                 continue;
             }
             const gate_runtime& gate = gates[i];
+            const int spike_x = screen_x(gate.x + spike_offset);
+            spike_sprites[i].set_visible(gate.spikes && spike_x > -128 && spike_x < 128);
+            if(gate.spikes) spike_sprites[i].set_position(spike_x, screen_y(226));
             const int x = screen_x(gate.x);
             const int top_height = gate.gap_y - gate.gap_h / 2;
             const int gap_bottom = gate.gap_y + gate.gap_h / 2;
@@ -594,8 +606,7 @@ namespace
             }
         }
 
-        // Resolve solid faces before scrolling any entity. Damage cooldown
-        // suppresses only the heart loss, never the collision response.
+        // Solid terrain stops travel but never deals damage.
         blocked = 0;
         for(int i = 0; i < gate_count; ++i)
         {
@@ -605,13 +616,6 @@ namespace
             const int bottom = gate.gap_y + gate.gap_h / 2 + 3;
             if(player_y < top || player_y > bottom)
             {
-                // The upper and lower halves are one obstacle. Recovery can
-                // take longer than the hurt animation without a second hit.
-                if(!gate.hit)
-                {
-                    gate.hit = true;
-                    hit_player();
-                }
                 if(gate.x >= 136)
                 {
                     travelled = gate.x - 136;
@@ -624,6 +628,21 @@ namespace
                 }
             }
             break;
+        }
+        // Separate 32 x 20 floor hazards. Pip spans x=105..119, feet at y-3.
+        if(player_y > 219)
+        {
+            for(int i = 0; i < gate_count; ++i)
+            {
+                gate_runtime& gate = gates[i];
+                if(!gate.spikes || gate.spike_hit) continue;
+                const bn::fixed x = gate.x - travelled + spike_offset;
+                if(x > 89 && x < 135)
+                {
+                    gate.spike_hit = true;
+                    hit_player();
+                }
+            }
         }
         distance += travelled;
         if(!hearts)
@@ -899,6 +918,9 @@ int main()
     }
     for(int i = 0; i < gate_pool; ++i)
     {
+        spike_sprites.push_back(bn::sprite_items::spikes.create_sprite(0, 0));
+        spike_sprites[i].set_bg_priority(0);
+        spike_sprites[i].set_visible(false);
         gate_tops.push_back(bn::sprite_items::storm_fill.create_sprite(0, 0));
         gate_bottoms.push_back(bn::sprite_items::storm_fill.create_sprite(0, 0));
         gate_tops[i].set_bg_priority(0);

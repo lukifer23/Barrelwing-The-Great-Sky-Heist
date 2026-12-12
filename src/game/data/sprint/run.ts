@@ -2,7 +2,8 @@ import { FLIGHT, PHYSICS } from '../../config';
 import { SPRINT_CLASSES, type SprintClass } from '../sprint';
 import { SprintCourse, type CourseGate } from './course';
 
-export const SPRINT_RULESET = 3;
+export const SPRINT_RULESET = 4;
+export const SPIKE_OFFSET = 96;
 const FIXED = 4096;
 const TICK = Math.floor(FIXED / 60);
 const round = (raw: number) => Math.floor((raw + FIXED / 2) / FIXED);
@@ -12,7 +13,8 @@ export const SPRINT_COURIER_X = 112;
 
 export interface RunGate extends CourseGate {
   passed: boolean;
-  hit: boolean;
+  spikes: boolean;
+  spikeHit: boolean;
 }
 
 /** BW1 seed format, solid gate simulation. Positions are in 1/4096 world units and inputs are sampled at 60 Hz. */
@@ -49,7 +51,8 @@ export class SprintRun {
 
   private spawn(): void {
     while (this.course.nextGateX * FIXED - this.rawDistance <= RUNWAY * FIXED) {
-      this.gates.push({ ...this.course.next(this.speed, this.elapsedMs), passed: false, hit: false });
+      const gate = this.course.next(this.speed, this.elapsedMs);
+      this.gates.push({ ...gate, passed: false, spikes: gate.index % 3 === 1, spikeHit: false });
     }
   }
 
@@ -74,8 +77,7 @@ export class SprintRun {
     if (this.rawY !== clamped) { this.rawY = clamped; this.rawVelocity = 0; }
     this.protectionMs = Math.max(0, this.protectionMs - (elapsed - previousMs));
     this.blocked = undefined;
-    // Resolve the leading face before applying camera movement. Invincibility
-    // prevents repeat damage, but never allows movement through solid walls.
+    // Solid terrain stops travel but never deals damage.
     for (const gate of this.gates) {
       const x = gate.x * FIXED - this.rawDistance;
       if (x <= 88 * FIXED || x - travel >= 136 * FIXED) continue;
@@ -83,12 +85,6 @@ export class SprintRun {
       const top = (gate.gapY - half + 21) * FIXED;
       const bottom = (gate.gapY + half + 3) * FIXED;
       if (this.rawY < top || this.rawY > bottom) {
-        if (!gate.hit && !this.protectionMs) {
-          this.hearts--;
-          this.protectionMs = PHYSICS.hurtIFramesMs;
-          event.hit = true;
-        }
-        gate.hit = true;
         if (x >= 136 * FIXED) {
           travel = x - 136 * FIXED;
           this.blocked = this.rawY > bottom ? "rise" : "drop";
@@ -100,6 +96,18 @@ export class SprintRun {
       break;
     }
     this.rawDistance += travel;
+    // A separate 32 x 20 spike bed in open space. Pip is 14 units wide.
+    for (const gate of this.gates) {
+      if (!gate.spikes || gate.spikeHit || this.rawY <= 219 * FIXED) continue;
+      const dx = (gate.x + SPIKE_OFFSET - SPRINT_COURIER_X) * FIXED - this.rawDistance;
+      if (Math.abs(dx) >= 23 * FIXED) continue;
+      gate.spikeHit = true;
+      if (!this.protectionMs) {
+        this.hearts--;
+        this.protectionMs = PHYSICS.hurtIFramesMs;
+        event.hit = true;
+      }
+    }
     const y = round(this.rawY);
     for (const gate of this.gates) {
       if (!this.hearts) break;
@@ -116,7 +124,7 @@ export class SprintRun {
       }
     }
     this.score = Math.floor(round(this.rawDistance) / 6) + this.acornScore;
-    while (this.gates.length && this.gates[0].x - this.distance <= -50) this.gates.shift();
+    while (this.gates.length && this.gates[0].x - this.distance <= -120) this.gates.shift();
     if (this.hearts > 0) this.spawn();
     return event;
   }

@@ -142,22 +142,18 @@ test('controller reaches workshop, settings labels, Brawl roster and a rematch p
 });
 
 test('Family Challenge saves separate real runs when two local players pass the controller', async ({ page }) => {
-  // Both players now have to escape the first two gates to lose three hearts.
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await installPad(page);
   async function finishClassic() {
-    for (const hearts of [2, 1]) {
-      await page.waitForFunction(remaining => {
-        const run = (window as any).__game.scene.getScene('SkySprint').run;
-        return run?.hearts === remaining && run.blocked === 'rise';
-      }, hearts);
-      const before = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.passes);
-      for (let attempt = 0; attempt < 8; attempt++) {
-        await press(page, BUTTON.confirm, 80);
-        if (!await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.blocked)) break;
-      }
-      await page.waitForFunction(previous => (window as any).__game.scene.getScene('SkySprint').run.passes > previous, before);
+    for (let i = 0; i < 120; i++) {
+      await page.waitForFunction(() => {
+        const s = (window as any).__game.scene.getScene('SkySprint');
+        return s.overMenu || s.run?.blocked === 'rise';
+      });
+      if (await page.evaluate(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu)) break;
+      await press(page, BUTTON.confirm, 80);
     }
+    expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.passes)).toBeGreaterThanOrEqual(8);
     await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
     expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.hearts)).toBe(0);
   }
