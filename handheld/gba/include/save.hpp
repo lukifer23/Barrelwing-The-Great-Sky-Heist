@@ -25,6 +25,12 @@ namespace barrelwing
         void record_challenge(uint32_t seed, int sprint_class, uint32_t score);
     };
 
+    struct delivery_log
+    {
+        uint32_t best[3] = {};
+    };
+    delivery_log load_deliveries();
+    bool commit_deliveries(const delivery_log& log);
     save_data load_save();
     void commit_save(save_data& data);
 }

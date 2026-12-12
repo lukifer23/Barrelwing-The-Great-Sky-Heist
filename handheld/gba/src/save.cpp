@@ -12,6 +12,18 @@ namespace barrelwing
         constexpr int slot_size = 128;
         constexpr int slot_count = 2;
 
+        // Separate journal after the two legacy and two Sprint records.
+        constexpr int delivery_base = slot_base + slot_size * slot_count;
+        struct delivery_record
+        {
+            uint32_t magic = save_magic;
+            uint16_t version = 3;
+            uint16_t sequence = 0;
+            delivery_log data;
+            uint32_t checksum = 0;
+        };
+        static_assert(sizeof(delivery_record) == 24);
+
         struct legacy_record
         {
             uint32_t magic;
@@ -112,6 +124,28 @@ namespace barrelwing
         }
         challenges[challenge_slot] = { key, score };
         challenge_slot = (challenge_slot + 1) % challenge_record_count;
+    }
+
+    delivery_log load_deliveries()
+    {
+        delivery_record records[2];
+        const int active = newest_slot(records, delivery_base, 32, 3);
+        return active < 0 ? delivery_log{} : records[active].data;
+    }
+
+    bool commit_deliveries(const delivery_log& log)
+    {
+        delivery_record records[2];
+        const int active = newest_slot(records, delivery_base, 32, 3);
+        const int target = active < 0 ? 0 : 1 - active;
+        if(records[target].magic == save_magic && records[target].version > 3) return false;
+        delivery_record record;
+        record.sequence = active < 0 ? 1 : uint16_t(records[active].sequence + 1);
+        record.data = log;
+        record.checksum = checksum(record);
+        bn::sram::write_offset(record, delivery_base + target * 32);
+        return newest_slot(records, delivery_base, 32, 3) == target &&
+               records[target].checksum == record.checksum;
     }
 
     save_data load_save()

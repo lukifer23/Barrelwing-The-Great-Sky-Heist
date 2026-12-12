@@ -150,6 +150,10 @@ class Emulator:
                 output.extend((red, green, blue))
         path.write_bytes(f'P6\n{width} {height}\n255\n'.encode() + output)
         colors = len(set(zip(output[0::3], output[1::3], output[2::3])))
+        if path.stem.startswith('route-') and path.stem.endswith('-ready'):
+            for center in (37, 54, 72, 90, 108):
+                band = output[(center-5)*720:(center+6)*720]
+                require(sum(r>240 and g>180 for r,g in zip(band[::3],band[1::3])) >= 20, (path,center))
         if path.stem == 'spikes':
             # The pilot captures the approaching bed near screen x=105.
             patch = b''.join(output[(y*240+88)*3:(y*240+120)*3] for y in range(131,146))
@@ -159,10 +163,10 @@ class Emulator:
         # Verify white instructions and the gold selection in their own bands.
         require(colors >= 16, path)
         bands = {"results": [14, 32, 54, 70, 88, 105, 125, 142],
-                 "ready": [38, 55, 72, 92, 110], "title": [13,28,50,67,84,101,124,140,152], "invalid": [150], "pause": [40, 80, 98]}
+                 "ready": [38, 55, 72, 92, 110], "title": [13,28,46,61,76,91,106,124,140,152], "invalid": [150], "pause": [40, 80, 98]}
         for center in bands.get(path.stem, []):
             band = output[(center - 5)*720:(center + 6)*720]
-            gold = (path.stem, center) in {("results", 32), ("ready", 38), ("ready", 110), ("pause", 40), ("title", 50), ("title", 140)}
+            gold = (path.stem, center) in {("results", 32), ("ready", 38), ("ready", 110), ("pause", 40), ("title", 46), ("title", 140)}
             pixels = zip(band[::3], band[1::3], band[2::3])
             count = sum(r >= 245 and g >= 190 and b < 80 if gold else min(r, g, b) >= 245 for r, g, b in pixels)
             require(count >= 20, (path, center, count))
@@ -243,11 +247,77 @@ def pilot(game, trace, limit):
             target = min(target, 160)
         remaining = elapsed - game.number('last_flap_ms')
         tap = remaining >= 150 and y + max(0, speed_y) * 0.04 > target + 4
-        game.advance(trace, *([A] if tap and A not in game.keys else []))
+        game.run(1, *([A] if tap and A not in game.keys else []))
+        if trace is not None:
+            game.capture(trace)
         if game.number('passed_count') >= 33:
             break
     return {'passed': game.number('passed_count'), 'frames': frame + 1, 'acornPoints': game.number('acorn_score'),
             'heartsRemaining': game.number('hearts'), 'state': game.number('current_state')}
+
+
+def deliveries(game, out, original):
+    game.power_cycle(original)
+    game.tap(A)
+    evidence = []
+    for index, goal in enumerate([6, 8, 10]):
+        require(game.number('current_state') == READY and game.number('route_index') == index)
+        game.run(5)
+        game.screenshot(out / f'route-{index+1}-ready.ppm')
+        game.tap(A)
+        if index == 1:
+            # Coasting through open air cannot complete the pickup contract.
+            game.run(1100)
+            require(game.number('current_state') == OVER and game.number('acorn_score') == 0)
+            require(game.save() == previous, 'Failed delivery changed records')
+            game.tap(A)
+            require(game.number('route_index') == index)
+            game.tap(A)
+        motion = []
+        for frame in range(1800):
+            if game.number('current_state') != PLAY:
+                break
+            if frame == 190:
+                game.screenshot(out / f'route-{index+1}-play.ppm')
+            if game.number('passed_count') == goal-1 and 196 <= game.gate_list()[-1][0] < 198:
+                game.screenshot(out / f'route-{index+1}-finish.ppm')
+            before = game.number('distance')
+            pilot(game, None, 1)
+            motion.append(game.number('distance') - before)
+        require(game.number('current_state') == OVER and game.number('passed_count') == goal, (index,frame))
+        require(game.number('hearts') > 0 and (index != 1 or game.number('acorn_score') >= 75))
+        require(max(motion) == 8192 and min(motion) >= 0 and all(d in (0,8192) for d in motion))
+        game.run(6)
+        game.screenshot(out / f'route-{index+1}-end.ppm')
+        require((out / f'route-{index+1}-finish.ppm').is_file(), 'No finish approach')
+        previous = game.save()
+        require(previous[:384] == original[:384], 'Sprint records changed')
+        offset = 384 + 32 * (index % 2)
+        record = previous[offset:offset + 24]
+        require(zlib.crc32(record[:-4]) == struct.unpack_from('<I',record,20)[0])
+        require(struct.unpack_from('<I',record,8 + 4 * index)[0] == game.number('score') > 0)
+        evidence.append(dict(goal=goal, frames=game.number('frame_counter'), stopped=motion.count(0),
+                             acorns=game.number('acorn_score')//25, hearts=game.number('hearts')))
+        if index < 2:
+            game.tap(A)
+    game.power_cycle(previous)
+    game.tap(A)
+    require(game.number('route_index') == 2, 'Last route locked after cold boot')
+    game.tap(LEFT)
+    require(game.number('route_index') == 1)
+    game.tap(LEFT)
+    require(game.number('route_index') == 0)
+    damaged = bytearray(previous)
+    damaged[384] ^= 1
+    game.power_cycle(bytes(damaged))
+    require(struct.unpack('<III',ct.string_at(game.address(game.labels['deliveries'],12),12))[2] == 0)
+    game.tap(A)
+    require(game.number('route_index') == 2, 'Prior valid journal lost')
+    damaged[416] ^= 1
+    game.power_cycle(bytes(damaged))
+    game.tap(A)
+    require(game.number('route_index') == 0)
+    return evidence
 
 
 def main():
@@ -259,10 +329,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     game = Emulator(config.core, config.rom, symbols(config.nm, config.elf))
     state = lambda: game.number('current_state')
-    game.run(160)
+    game.run(156)
     require(state() == TITLE)
     pixels = game.screenshot(out / 'title.ppm')
     require(pixels > 20, f'Title had only {pixels} colors')
+    game.tap(DOWN)
     game.tap(A)
     require(state() == READY)
     seed = game.number('run_seed')
@@ -356,6 +427,7 @@ def main():
     require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) == (123, 456))
     game.power_cycle(sram)
     game.tap(DOWN)
+    game.tap(DOWN)
     game.screenshot(out / 'gale-menu.ppm')
     game.tap(DOWN)
     game.screenshot(out / 'practice-menu.ppm')
@@ -444,6 +516,7 @@ def main():
     struct.pack_into("<I", full, 256 + 116, zlib.crc32(full[256:256 + 116]))
     game.power_cycle(bytes(full))
     game.tap(RIGHT)
+    game.tap(RIGHT)
     game.tap(A)
     require(state() == READY and game.number("class_index") == 1)
     ordinary_seed = game.number("run_seed")
@@ -461,13 +534,14 @@ def main():
         game.power_cycle(ordinary)
         require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
                 (score, ordinary_score), "Ordinary bests changed on cold boot")
+    route_report = deliveries(game, out, ordinary)
     (out / 'replay.json').write_text(json.dumps([
         {'ruleset': 5, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
         {'ruleset': 5, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
     rom_hash = hashlib.sha256(Path(config.rom).read_bytes()).hexdigest()
     elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()
-    result = {'romSha256': rom_hash, 'elfSha256': elf_hash, 'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
+    result = {'deliveries': route_report, 'romSha256': rom_hash, 'elfSha256': elf_hash, 'classic': classic, 'gale': gale, 'titleColors': pixels, 'nonSilentAudioFrames': game.samples,
               'finalClassicScore': score, 'code': 'BW1-' + code, 'powerCycleSaveBytes': len(sram),
               'practiceFrames': practice_frames, 'practiceGates': practice_gates,
               'missedFramesSinceBoot': missed, 'peakPlayTicksSinceBoot': peak_ticks, 'wrappedSlotSelected': True, 'courseRingWrapped': True, 'ordinaryGaleScore': ordinary_score}
