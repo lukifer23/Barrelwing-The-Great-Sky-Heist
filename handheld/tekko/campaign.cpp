@@ -141,11 +141,61 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         press(game,SDL_SCANCODE_ESCAPE);
         for(int i=0;i<2;++i) press(game,SDL_SCANCODE_DOWN);
         shot(game,"deliveries.bmp");
+        auto key=[&](SDL_Scancode code){ press(game,code); };
+        auto accept=[&]{key(SDL_SCANCODE_RETURN);};
+        auto down=[&]{key(SDL_SCANCODE_DOWN);};
+        auto back=[&]{key(SDL_SCANCODE_ESCAPE);};
+        back(); back();
+        check(game.atTitle(),"Campaign did not return to title");
+        down(); accept(); accept();
+        shot(game,"classes.bmp");
+        accept(); accept();
+        auto fly=[&](int limit) {
+            for(int t=0;t<limit && game.activeSprint().hearts;++t) {
+                const auto& s=game.activeSprint();
+                int target=170;
+                for(const auto& gate:s.gates) if(s.relative(gate.spec.x)>88*Sprint::unit) {
+                    target=gate.spec.gap_y+12;
+                    break;
+                }
+                Buttons input;
+                input.confirm=s.y/Sprint::unit>target+12 && s.velocity>0;
+                check(game.advance(input),"Sprint unexpectedly exited");
+                if(t==260) shot(game,s.family?"family.bmp":"race.bmp");
+            }
+            check(game.activeSprint().passes>0 && game.activeSprint().hearts>0,"No live gate traversal");
+            key(SDL_SCANCODE_P);
+            const int paused=game.activeSprint().tick;
+            check(game.advance({}) && paused==game.activeSprint().tick,"Sprint advanced during pause");
+            key(SDL_SCANCODE_P);
+            check(game.advance({}) && game.activeSprint().tick==paused+1,"Sprint failed to resume");
+            key(SDL_SCANCODE_P); down(); accept();
+            for(int t=0;t<25;++t) check(game.advance({}),"Report exited");
+            shot(game,game.activeSprint().family?"family-result.bmp":"sprint-result.bmp");
+            back();
+            check(game.atTitle(),"Report did not return to title");
+        };
+        fly(360);
+        down(); accept(); accept();
+        accept();
+        check(game.inCode(),"Invalid family code accepted");
+        const std::string code="000V8C";
+        for(int i=0;i<6;++i) {
+            if(i) key(SDL_SCANCODE_RIGHT);
+            const int n=std::string_view(barrelwing::challenge_alphabet()).find(code[i]);
+            for(int j=0;j<n;++j) key(SDL_SCANCODE_UP);
+        }
+        shot(game,"code.bmp");
+        accept();
+        check(!game.inCode() && game.activeSprint().family && game.activeSprint().category==1 &&
+              game.activeSprint().seed==27,"BW1 code did not select Gale");
+        shot(game,"ready.bmp");
+        accept(); fly(300);
         check(game.shutdown(),"Result write");
     }
     Journal disk(saves);
     const auto& profile=disk.save.profiles[0];
-    if (!profile.bridgeUnlocked || !profile.bestScore || !profile.bridgeBest || !profile.best(3) || profile.run)
+    if (!profile.bridgeUnlocked || !profile.bestScore || !profile.bridgeBest || !profile.best(3) || profile.run || !profile.sprintBest[0] || profile.sprintBest[1] || !profile.courseBest(55))
         throw std::runtime_error("Incomplete campaign journal");
     rusage stats{};
     getrusage(RUSAGE_SELF,&stats);

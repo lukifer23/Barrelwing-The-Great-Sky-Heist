@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
             std::string original;
             std::ifstream(dir / "delivery-0.save.damaged.1") >> original;
             expect(original == "damaged", "corrupted copy not preserved");
-            std::ofstream(dir / "delivery-1.save") << "BWN4 999";
+            std::ofstream(dir / "delivery-1.save") << "BWN5 999";
             store.enqueue();
             expect(!store.flush(), "future save replaced during session");
         }
@@ -80,6 +80,11 @@ int main(int argc, char** argv) {
                 Journal store(dir);
                 expect(store.save.profiles[0].bridgeUnlocked && store.save.profiles[0].run &&
                     store.save.profiles[0].run->ticks == 15, "BWN1 migration failed");
+            }
+            fixture("BWN3","1 0 450 0 1 888 1 3 4290 0 0 0 0 0 0 0 0 0 0");
+            {
+                Journal old(dir);
+                expect(old.save.profiles[0].best(3)==4290,"BWN3 migration lost Drift");
             }
             fixture("BWN2","1 0 450 0 1 888 0 0 0 0 0 0 0 0");
             {
@@ -123,6 +128,25 @@ int main(int argc, char** argv) {
             Journal check(wind);
             for(auto& profile:check.save.profiles)
                 expect(profile.best(3)>0 && !profile.run && profile.best(2)==200,"Cloudvine record read");
+        }
+        {
+            const auto scores=directory/"scores";
+            {
+                Journal j(scores);
+                auto& profile=j.save.profiles[2];
+                profile.sprintBest={300,400};
+                profile.run=Snapshot{};
+                for(int i=0;i<13;++i) profile.recordCourse(i,100+i);
+                profile.recordCourse(2,800);
+                profile.recordCourse(2,500);
+                j.enqueue();
+                expect(j.flush(),"save family records");
+            }
+            Journal saved(scores);
+            const auto& p=saved.save.profiles[2];
+            expect(p.run && p.sprintBest[1]==400 && p.family.size()==12 &&
+                   !p.courseBest(0) && p.courseBest(2)==800 && saved.save.profiles[0].family.empty(),
+                   "family eviction, profile or campaign isolation");
         }
         {
             Campaign idle;

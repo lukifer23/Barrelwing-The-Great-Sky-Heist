@@ -12,7 +12,7 @@ echo "$out"
 PYTHONPATH="$tools" python3 handheld/tekko/font.py >"$out/font.inc"
 assets=build/native/content
 flags=(-O2 -std=c++20 -I"$out" -I/usr/include/SDL2 -I"$assets" -Ihandheld/native
-       handheld/tekko/campaign.cpp handheld/native/campaign.cpp handheld/native/journal.cpp)
+       handheld/tekko/campaign.cpp handheld/native/campaign.cpp handheld/native/journal.cpp -Ihandheld/gba/include handheld/gba/src/course.cpp handheld/gba/src/challenge.cpp)
 g++ -Wall -Wextra -Wno-missing-field-initializers -Werror "${flags[@]}" -lSDL2 -pthread -o "$out/verify"
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy "$out/verify" "$assets" "$out/host" --verify
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy "$out/verify" "$assets" "$out/pace" --pace

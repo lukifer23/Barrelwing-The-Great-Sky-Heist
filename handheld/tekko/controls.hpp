@@ -31,6 +31,8 @@ public:
                 case SDL_CONTROLLER_BUTTON_A: edges.confirm=true; break;
                 case SDL_CONTROLLER_BUTTON_B: edges.back=true; break;
                 case SDL_CONTROLLER_BUTTON_START: edges.pause=true; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: edges.cursorStep=-1; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: edges.cursorStep=1; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_UP: edges.up=true; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_DOWN: edges.down=true; break;
             }
@@ -41,6 +43,8 @@ public:
                 case SDL_SCANCODE_ESCAPE: edges.back=true; break;
                 case SDL_SCANCODE_P: edges.pause=true; break;
                 case SDL_SCANCODE_J: edges.dash=true; break;
+                case SDL_SCANCODE_LEFT: edges.cursorStep=-1; break;
+                case SDL_SCANCODE_RIGHT: edges.cursorStep=1; break;
                 case SDL_SCANCODE_UP: edges.up=true; break;
                 case SDL_SCANCODE_DOWN: edges.down=true; break;
                 default: break;

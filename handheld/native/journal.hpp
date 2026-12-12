@@ -19,6 +19,21 @@ struct Profile {
     int bridgeBest = 0;
     std::optional<Snapshot> run;
     std::map<int,int> records;
+    std::array<int,2> sprintBest{};
+    // FIFO by first completion, not by last improvement.
+    std::vector<std::pair<unsigned,int>> family;
+    int courseBest(unsigned key) const {
+        for(auto [k,value]:family) if(k==key) return value;
+        return 0;
+    }
+    void recordCourse(unsigned key,int score) {
+        for(auto& [k,value]:family) if(k==key) {
+            if(score>value) value=score;
+            return;
+        }
+        if(family.size()==12) family.erase(family.begin());
+        family.emplace_back(key,score);
+    }
     int best(int id) const {
         if(id==1) return bestScore;
         if(id==2) return bridgeBest;

@@ -11,6 +11,7 @@
 #include "acorn_trail.hpp"
 #include "cloudvine.hpp"
 #include "journal.hpp"
+#include "sprint.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -183,6 +184,7 @@ public:
 struct Buttons {
     bool confirm = false, back = false, pause = false, up = false, down = false, jumpHeld = false, dash = false, mute = false;
     float move = 0, vertical = 0;
+    int cursorStep=0;
 };
 
 #ifdef BARRELWING_SDL2
@@ -227,6 +229,8 @@ public:
         case SDL_SCANCODE_P: edges.pause = true; break;
         case SDL_SCANCODE_UP: case SDL_SCANCODE_W: edges.up = true; break;
         case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: edges.down = true; break;
+        case SDL_SCANCODE_LEFT: edges.cursorStep=-1; break;
+        case SDL_SCANCODE_RIGHT: edges.cursorStep=1; break;
         case SDL_SCANCODE_M: edges.mute = true; break;
         default: break;
         }
@@ -272,7 +276,7 @@ public:
 #include "../tekko/font.hpp"
 #endif
 class Game {
-    enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat };
+    enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat, classes, code, ready, race, rest, report };
     SDL_Renderer* renderer;
 #ifdef BARRELWING_SDL2
     PixelFont font{renderer};
@@ -294,6 +298,8 @@ class Game {
     std::optional<Courier> previous;
 #endif
 
+#include "sprint_ui.inc"
+
     bool finish(bool quit) {
         if (screen == Screen::play) pause();
         // Pause already queued this snapshot. Only retry failed writes here.
@@ -303,9 +309,7 @@ class Game {
         recoveryChoice = 0;
         if (recovering) return true;
         if (quit) return false;
-        campaign.reset();
-        open(Screen::delivery);
-        audio.track("title");
+        modeMenu();
         return true;
     }
 
@@ -316,7 +320,7 @@ class Game {
 #endif
         screen = target;
         choice = focus;
-        resultDelay = (target == Screen::results || target == Screen::defeat) ? 24 : 0;
+        resultDelay = (target == Screen::results || target == Screen::defeat || target==Screen::report) ? 24 : 0;
     }
     int unlocked() {
         if(!profile().bridgeUnlocked) return 1;
@@ -375,6 +379,8 @@ class Game {
     }
     std::string profileLabel(int index) const {
         const auto& p = journal.save.profiles[index];
+        if(mode==1) return std::to_string(index+1)+"  BEST "+std::to_string(std::max(p.sprintBest[0],p.sprintBest[1]));
+        if(mode==2) return std::to_string(index+1)+"  COURSES "+std::to_string(p.family.size());
         return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.best(3) ? " DRIFT CLEARED" : p.best(2) ? " BRIDGE CLEARED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
     }
     void fill(float x,float y,float w,float h,SDL_Color c) {
@@ -618,10 +624,14 @@ public:
         const bool lost = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
 #endif
         if ((disconnected || lost) && screen == Screen::play) pause();
+        if ((disconnected || lost) && screen == Screen::race) open(Screen::rest);
     }
     bool step() {
         return advance(controls.take(screen == Screen::play));
     }
+    bool atTitle() const { return screen==Screen::title; }
+    bool inCode() const { return screen==Screen::code; }
+    const Sprint& activeSprint() const { return sprint.value(); }
     const Campaign& active() const { return campaign.value(); }
     bool advance(const Buttons& keys) {
         if (recovering) {
@@ -641,15 +651,24 @@ public:
             return true;
         }
         switch (screen) {
+        case Screen::classes: case Screen::code: case Screen::ready:
+        case Screen::race: case Screen::rest: case Screen::report:
+            sprintStep(keys);
+            break;
         case Screen::title:
-            select(keys, 2);
-            if (keys.confirm && choice == 0) open(Screen::profiles, journal.save.selected);
-            else if (keys.back || keys.confirm) return finish(true);
+            select(keys, 4);
+            if (keys.back || (keys.confirm && choice==3)) return finish(true);
+            if (keys.confirm) { mode=choice; open(Screen::profiles, journal.save.selected); }
             break;
         case Screen::profiles:
             select(keys, 3);
-            if (keys.back) open(Screen::title);
-            else if (keys.confirm) { journal.save.selected = choice; journal.enqueue(); open(Screen::delivery); }
+            if (keys.back) modeMenu();
+            else if (keys.confirm) {
+                if(journal.save.selected!=choice) { journal.save.selected=choice; journal.enqueue(); }
+                invalidCode=false;
+                previousAxis=cursor=0;
+                open(mode==0?Screen::delivery:mode==1?Screen::classes:Screen::code);
+            }
             break;
         case Screen::delivery:
             select(keys, profile().run ? 3 : unlocked()+1);
@@ -743,7 +762,7 @@ public:
 #endif
         SDL_SetRenderDrawColor(renderer, 8, 14, 24, 255);
         SDL_RenderClear(renderer);
-        const float camera = campaign ? std::clamp(shown.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
+        const float camera = sprint && (screen==Screen::race || screen==Screen::rest) ? float(sprint->distance/Sprint::unit) : campaign ? std::clamp(shown.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
         const float top = campaign && campaign->stage.id==3 ? -12 : campaign && campaign->stage.height > height
             ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
         const bool bridge=campaign && campaign->stage.id==2;
@@ -764,20 +783,26 @@ public:
         fill(0,318+58*ascent,width,42,bridge ? SDL_Color{0,44,67,255} : SDL_Color{0,49,78,255});
         if (campaign) drawStage(camera, top, shown);
         switch (screen) {
+        case Screen::classes: case Screen::code: case Screen::ready:
+        case Screen::race: case Screen::rest: case Screen::report:
+            drawSprint();
+            break;
         case Screen::title:
-            panel(43, 49, 394, 261);
-            text("BARRELWING", 240, 75, cream, 3, true);
-            text("THE GREAT SKY HEIST", 240, 114, gold, 2, true);
-            art.draw("pip", 211, 130, 57, 45, SDL_GetTicks() / 100 % 8);
-            menu(190, {"PLAY", "EXIT"});
-            text("CAMPAIGN   /   THREE DELIVERIES", 240, 267, cyan, 1, true);
-            text(controls.connected() ? "A  SELECT     B  BACK" : "ENTER  SELECT     ESC  BACK", 240, 286, gold, 1, true);
+            panel(35, 15, 410, 330);
+            text("BARRELWING",240,39,cream,3,true);
+            text("THE GREAT SKY HEIST",240,78,gold,2,true);
+            art.draw("pip",211,99,57,45,SDL_GetTicks()/100%8);
+            menu(151,{"CAMPAIGN","SKY SPRINT","FAMILY CHALLENGE","EXIT GAME"});
+            text(choice==0?"THREE DELIVERIES   /   SAVE AND RESUME":choice==1?"CLASSIC   /   GALE   /   PRACTICE":
+                choice==2?"RACE A SHARED COURSE CODE":"RETURN TO TEKKO HOME",240,290,cyan,1,true);
+            text(controls.connected() ? "A  SELECT     B  BACK" : "ENTER  SELECT     ESC  BACK",240,318,gold,1,true);
             break;
         case Screen::profiles:
             panel(58, 51, 364, 255);
             text("COURIER PROFILES", 240, 76, cream, 2, true);
             menu(119, {profileLabel(0), profileLabel(1), profileLabel(2)});
-            text("PIP / SQUIRREL COURIER", 240, 257, gold, 1, true);
+            text(mode==0?"CAMPAIGN":mode==1?"SKY SPRINT":"FAMILY CHALLENGE",240,245,gold,1,true);
+            text("B  MAIN MENU",240,270,cyan,1,true);
             break;
         case Screen::delivery: {
             panel(58, 56, 364, 250);
@@ -801,7 +826,7 @@ public:
         case Screen::pause:
             panel(58, 70, 364, 221);
             text("PAUSED", 240, 94, cream, 2, true);
-            menu(134, {"RESUME", "SAVE AND RETURN", "SAVE AND EXIT"});
+            menu(134, {"RESUME", "SAVE TO MAIN MENU", "SAVE AND EXIT"});
             break;
         case Screen::results: case Screen::defeat: {
             panel(53, 51, 374, 244);

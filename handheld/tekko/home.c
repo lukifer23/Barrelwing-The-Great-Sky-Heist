@@ -8,7 +8,7 @@
 
 extern int uncompress(unsigned char*, unsigned long*, const unsigned char*, unsigned long);
 enum { WIDTH=640, HEIGHT=480 };
-enum Page { GAME, SETTINGS, TOOLS, POWER, CONFIRM, SECOND, CAMPAIGN, SPRINT };
+enum Page { GAME, SETTINGS, TOOLS, POWER, CONFIRM, SECOND };
 enum Action { NONE, UP, DOWN, LEFT, RIGHT, ACCEPT, BACK };
 enum Result { STAY=0, PLAY=10, CONFIG, PUPPY, SHUTDOWN, PLAY_SECOND, PLAY_NATIVE };
 static bool paired, native;
@@ -18,20 +18,13 @@ static unsigned char pixels[WIDTH*HEIGHT*3];
 static const struct { const unsigned char *data; unsigned long size; } art[] = {
     IMAGE(0), IMAGE(1), IMAGE(2), IMAGE(3), IMAGE(4),
     IMAGE(5), IMAGE(6), IMAGE(7), IMAGE(8), IMAGE(9), IMAGE(10),
-    IMAGE(11), IMAGE(12), IMAGE(13), IMAGE(14), IMAGE(15), IMAGE(16), IMAGE(17), IMAGE(18), IMAGE(19), IMAGE(20), IMAGE(21), IMAGE(22), IMAGE(23), IMAGE(24)
+    IMAGE(11), IMAGE(12), IMAGE(13), IMAGE(14), IMAGE(15), IMAGE(16), IMAGE(17), IMAGE(18), IMAGE(19), IMAGE(20), IMAGE(21), IMAGE(22)
 };
 
 static enum Result move(enum Page *page, enum Action action) {
     if (*page == CONFIRM) {
         if (action == BACK) *page = POWER;
         return action == ACCEPT ? SHUTDOWN : STAY;
-    }
-    if (*page==CAMPAIGN || *page==SPRINT) {
-        if (action==ACCEPT) return *page==CAMPAIGN ? PLAY_NATIVE : PLAY;
-        if (action==BACK) *page=GAME;
-        else if (action==DOWN) *page=SPRINT;
-        else if (action==UP) *page=CAMPAIGN;
-        return STAY;
     }
     if (action == BACK) *page = first();
     else if (action == UP) *page = paired && *page>=SETTINGS && *page<=POWER ? SECOND : GAME;
@@ -40,7 +33,7 @@ static enum Result move(enum Page *page, enum Action action) {
     else if (action == LEFT && *page > SETTINGS && *page <= POWER) --*page;
     else if (action == RIGHT && *page >= SETTINGS && *page < POWER) ++*page;
     else if (action == ACCEPT) {
-        if (*page==GAME && native) { *page=CAMPAIGN; return STAY; }
+        if (*page==GAME && native) return PLAY_NATIVE;
         if (*page == SECOND) return PLAY_SECOND;
         if (*page == POWER) *page = CONFIRM;
         else return *page == GAME ? PLAY : *page == SETTINGS ? CONFIG : PUPPY;
@@ -49,7 +42,7 @@ static enum Result move(enum Page *page, enum Action action) {
 }
 
 static bool draw(SDL_Renderer *renderer, SDL_Texture *texture, enum Page page, int level) {
-    const int index = page>=CAMPAIGN ? 23+(page-CAMPAIGN) : page + (native ? (paired ? 17 : 11) : (paired ? 5 : 0));
+    const int index = page + (native ? (paired ? 17 : 11) : (paired ? 5 : 0));
     unsigned long bytes = sizeof pixels;
     if (uncompress(pixels, &bytes, art[index].data, art[index].size) || bytes != sizeof pixels)
         return false;
@@ -164,7 +157,7 @@ static int home(SDL_Renderer *r, SDL_Texture *t) {
             enum Page old=page;
             result=move(&page,action);
             dirty=page!=old;
-            if (page==CONFIRM || (old==GAME && page==CAMPAIGN)) { armed=false; last=SDL_GetTicks(); }
+            if (page==CONFIRM) { armed=false; last=SDL_GetTicks(); }
         }
     }
     if (volume.fd>=0) close(volume.fd);
@@ -177,19 +170,12 @@ static int check(SDL_Renderer *r, SDL_Texture *t) {
     for(int has=0;has<2;++has) {
         paired=has;
         enum Page test=first();
-        for(int i=0;i<=SPRINT;++i) if(!draw(r,t,(enum Page)i,-1)) return 1;
-        if(test!=GAME || move(&test,ACCEPT)!=STAY || test!=CAMPAIGN) return 1;
-        if(move(&test,ACCEPT)!=PLAY_NATIVE) return 1;
-        move(&test,DOWN);
-        if(test!=SPRINT || move(&test,ACCEPT)!=PLAY) return 1;
-        move(&test,UP);
-        if(test!=CAMPAIGN || move(&test,BACK)!=STAY || test!=GAME) return 1;
+        for(int i=0;i<=SECOND;++i) if(!draw(r,t,(enum Page)i,-1)) return 1;
+        if(test!=GAME || move(&test,ACCEPT)!=PLAY_NATIVE) return 1;
         move(&test,DOWN);
         if(move(&test,ACCEPT)!=(paired ? PLAY_SECOND : CONFIG)) return 1;
         move(&test,BACK);
-        if(test!=GAME || move(&test,ACCEPT)!=STAY || test!=CAMPAIGN) return 1;
-        move(&test,DOWN);
-        if(move(&test,BACK)!=STAY || test!=GAME) return 1;
+        if(test!=GAME || move(&test,ACCEPT)!=PLAY_NATIVE) return 1;
     }
     native=false;
     enum Page p=GAME;
@@ -220,7 +206,7 @@ static int check(SDL_Renderer *r, SDL_Texture *t) {
     if(move(&p,BACK)!=STAY || p!=POWER) return 1;
     move(&p,ACCEPT);
     if(move(&p,ACCEPT)!=SHUTDOWN) return 1;
-    puts("25 640x480 screens, selection, tools and power confirmation passed");
+    puts("23 640x480 screens, selection, tools and power confirmation passed");
     return 0;
 }
 

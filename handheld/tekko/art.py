@@ -40,26 +40,6 @@ def render(active):
         d.text((x,y),label,font=face,anchor=anchor,fill=color)
     # Handheld-safe margins and a single focus ring shared by all actions.
     native = active>=11
-    if active in (23,24):
-        text(26,30,'BARRELWING',21,gold,title=True)
-        text(613,29,'THE GREAT SKY HEIST',17,mint,'rm')
-        text(26,85,'CHOOSE A MODE',18,cream,title=True)
-        for i,(name,detail,exit_hint) in enumerate((
-            ('CAMPAIGN','Three deliveries  /  Three profiles','Start  >  Save and Exit'),
-            ('SKY SPRINT','Arcade runs  /  Family Challenge','Start + Select to exit'),
-        )):
-            y=119+i*148
-            selected=active==23+i
-            box((22,y,617,y+130),'#1a3958' if selected else '#142d4b',gold if selected else '#305174',4)
-            if selected:
-                d.polygon([(43,y+26),(58,y+36),(43,y+46)],fill=gold)
-            text(78,y+35,name,23,gold if selected else cream,title=True)
-            text(78,y+72,detail,19,cream)
-            text(78,y+102,exit_hint,16,mint)
-        text(25,445,'UP / DOWN  MOVE',17,'#acc5e1')
-        text(320,445,'A  PLAY',17,mint,'mm')
-        text(614,445,'B  BACK',17,'#acc5e1','rm')
-        return im
     paired = active>=17 if native else active>=5
     active -= (17 if paired else 11) if native else (5 if paired else 0)
     extra=active==5
@@ -96,7 +76,7 @@ def render(active):
         box((46,236,321,291),gold if active==0 else '#253f60',r=10)
         c=navy if active==0 else cream
         d.polygon([(73,252),(73,275),(89,264)],fill=c)
-        text(107,265,'MODES' if native else 'PLAY GAME',20,c,title=True)
+        text(107,265,'PLAY GAME',20,c,title=True)
     for i,label in enumerate(('Settings','Tools','Power')):
         x=22+i*202
         selected=active==i+1
@@ -130,7 +110,7 @@ def render(active):
 
 
 with (out/'screens.h').open('w') as header:
-    for i in range(25):
+    for i in range(23):
         screen=render(i)
         screen.save(out/f'home-{i}.png')
         rgb=screen.tobytes()
