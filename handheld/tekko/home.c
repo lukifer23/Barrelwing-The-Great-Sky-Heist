@@ -1,4 +1,4 @@
-// Single-game goodluckOS home. No shell commands or user-supplied paths.
+// One- or two-game goodluckOS home. No shell commands or user-supplied paths.
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -8,13 +8,15 @@
 
 extern int uncompress(unsigned char*, unsigned long*, const unsigned char*, unsigned long);
 enum { WIDTH=640, HEIGHT=480 };
-enum Page { GAME, SETTINGS, TOOLS, POWER, CONFIRM };
+enum Page { GAME, SETTINGS, TOOLS, POWER, CONFIRM, SECOND };
 enum Action { NONE, UP, DOWN, LEFT, RIGHT, ACCEPT, BACK };
-enum Result { STAY=0, PLAY=10, CONFIG, PUPPY, SHUTDOWN };
+enum Result { STAY=0, PLAY=10, CONFIG, PUPPY, SHUTDOWN, PLAY_SECOND };
+static bool paired;
 static unsigned char pixels[WIDTH*HEIGHT*3];
 #define IMAGE(n) {screen##n, sizeof(screen##n)}
 static const struct { const unsigned char *data; unsigned long size; } art[] = {
-    IMAGE(0), IMAGE(1), IMAGE(2), IMAGE(3), IMAGE(4)
+    IMAGE(0), IMAGE(1), IMAGE(2), IMAGE(3), IMAGE(4),
+    IMAGE(5), IMAGE(6), IMAGE(7), IMAGE(8), IMAGE(9), IMAGE(10)
 };
 
 static enum Result move(enum Page *page, enum Action action) {
@@ -22,11 +24,14 @@ static enum Result move(enum Page *page, enum Action action) {
         if (action == BACK) *page = POWER;
         return action == ACCEPT ? SHUTDOWN : STAY;
     }
-    if (action == BACK || action == UP) *page = GAME;
-    else if (action == DOWN && *page == GAME) *page = SETTINGS;
-    else if (action == LEFT && *page > SETTINGS) --*page;
+    if (action == BACK) *page = GAME;
+    else if (action == UP) *page = paired && *page>=SETTINGS && *page<=POWER ? SECOND : GAME;
+    else if (action == DOWN && *page == GAME) *page = paired ? SECOND : SETTINGS;
+    else if (action == DOWN && *page == SECOND) *page = SETTINGS;
+    else if (action == LEFT && *page > SETTINGS && *page <= POWER) --*page;
     else if (action == RIGHT && *page >= SETTINGS && *page < POWER) ++*page;
     else if (action == ACCEPT) {
+        if (*page == SECOND) return PLAY_SECOND;
         if (*page == POWER) *page = CONFIRM;
         else return *page == GAME ? PLAY : *page == SETTINGS ? CONFIG : PUPPY;
     }
@@ -34,8 +39,9 @@ static enum Result move(enum Page *page, enum Action action) {
 }
 
 static bool draw(SDL_Renderer *renderer, SDL_Texture *texture, enum Page page, int level) {
+    const int index = page + (paired ? 5 : 0);
     unsigned long bytes = sizeof pixels;
-    if (uncompress(pixels, &bytes, art[page].data, art[page].size) || bytes != sizeof pixels)
+    if (uncompress(pixels, &bytes, art[index].data, art[index].size) || bytes != sizeof pixels)
         return false;
     if (SDL_UpdateTexture(texture, NULL, pixels, WIDTH*3) ||
         SDL_RenderClear(renderer) || SDL_RenderCopy(renderer,texture,NULL,NULL)) return false;
@@ -158,6 +164,19 @@ static int home(SDL_Renderer *r, SDL_Texture *t) {
 
 static int check(SDL_Renderer *r, SDL_Texture *t) {
     enum Page p=GAME;
+    paired=true;
+    for(int i=0;i<=SECOND;i++) if(!draw(r,t,(enum Page)i,-1)) return 1;
+    move(&p,DOWN);
+    if(move(&p,ACCEPT)!=PLAY_SECOND) return 1;
+    move(&p,LEFT);
+    if(p!=SECOND) return 1;
+    move(&p,DOWN);
+    if(move(&p,ACCEPT)!=CONFIG) return 1;
+    move(&p,UP);
+    if(p!=SECOND) return 1;
+    move(&p,UP);
+    if(move(&p,ACCEPT)!=PLAY) return 1;
+    paired=false;
     for(int i=0;i<=CONFIRM;i++) if(!draw(r,t,(enum Page)i,-1)) return 1;
     if(percentage(46,0,63,true)!=73 || percentage(63,0,63,true)!=100 ||
        percentage(46,0,63,false)!=0 || percentage(0,0,0,true)!=-1) return 1;
@@ -172,13 +191,14 @@ static int check(SDL_Renderer *r, SDL_Texture *t) {
     if(move(&p,BACK)!=STAY || p!=POWER) return 1;
     move(&p,ACCEPT);
     if(move(&p,ACCEPT)!=SHUTDOWN) return 1;
-    puts("Five 640x480 screens, selection, tools and power confirmation passed");
+    puts("Eleven 640x480 screens, selection, tools and power confirmation passed");
     return 0;
 }
 
 int main(int argc,char **argv) {
     if (argc==2 && !strcmp(argv[1],"--volume")) return messages(false);
     if (argc==2 && !strcmp(argv[1],"--level")) return messages(true);
+    paired=argc==2 && !strcmp(argv[1],"--pair");
     bool verify=argc==2 && !strcmp(argv[1],"--verify");
     if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)) return 1;
     SDL_ShowCursor(SDL_DISABLE);

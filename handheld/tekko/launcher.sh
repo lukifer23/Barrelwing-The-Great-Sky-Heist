@@ -4,19 +4,32 @@ home=/home/player/.local/barrelwing-home
 game=/home/player/roms/gba/barrelwing-sky-sprint.gba
 # A verified upload is promoted on launcher entry, after the emulator exits.
 # Keep the old ROM intact on incomplete transfers and if the original changed.
-if [ -f "$game.next" ] && [ -f "$game.update" ] && ! pidof retroarch >/dev/null; then
-    previous=$(sed -n '1p' "$game.update")
-    replacement=$(sed -n '2p' "$game.update")
-    digest() { sha256sum "$1" | cut -d ' ' -f 1; }
-    if [ "${#previous}" = 64 ] && [ "${#replacement}" = 64 ] &&
-       [ "$(digest "$game")" = "$previous" ] && [ "$(digest "$game.next")" = "$replacement" ]; then
-        mv -f "$game.next" "$game" && sync
+promote() {
+    if [ -f "$game.next" ] && [ -f "$game.update" ] && ! pidof retroarch >/dev/null; then
+        previous=$(sed -n '1p' "$game.update")
+        replacement=$(sed -n '2p' "$game.update")
+        digest() { sha256sum "$1" | cut -d ' ' -f 1; }
+        if [ "${#previous}" = 64 ] && [ "${#replacement}" = 64 ] &&
+           [ "$(digest "$game")" = "$previous" ] && [ "$(digest "$game.next")" = "$replacement" ]; then
+            mv -f "$game.next" "$game" && sync
+        fi
     fi
-fi
+}
+promote
 if [ -x "$home" ] && [ -r "$game" ]; then
-    "$home"
-    case "$?" in
-        10)
+    second=/home/player/roms/gba/library-2.gba
+    if [ -s "$second" ]; then "$home" --pair; else "$home"; fi
+    selection=$?
+    case "$selection" in
+        10|14)
+            if [ "$selection" = 14 ]; then
+                [ -s "$second" ] || exec /usr/bin/puppy
+                game=$second
+            else
+                # The previous emulator can still be exiting on launcher entry.
+                # Retry here, including uploads made while the menu was open.
+                promote
+            fi
             emulator="retroarch -L /usr/lib/libretro/mgba_libretro.so"
             overlay=/home/player/.local/volume.cfg
             if [ -r "$overlay" ] && "$home" --level >/dev/null; then

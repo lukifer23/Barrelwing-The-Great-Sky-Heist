@@ -1,7 +1,8 @@
-"""Bake the fixed single-cartridge home screen using the game's own assets."""
+"""Bake the one- or two-game home screen using the game's own assets."""
 from pathlib import Path
 from io import BytesIO
 from functools import lru_cache
+import os
 import sys
 import zlib
 from PIL import Image, ImageDraw, ImageFont
@@ -23,6 +24,9 @@ def font(size, title):
     return ImageFont.truetype(BytesIO(stream.getvalue()), size)
 
 
+second = os.environ.get("TEKKO_SECOND_TITLE", "SECOND CARTRIDGE")
+
+
 def render(active):
     im = Image.new('RGB', (640,480), navy)
     d = ImageDraw.Draw(im)
@@ -35,21 +39,44 @@ def render(active):
             raise ValueError(label)
         d.text((x,y),label,font=face,anchor=anchor,fill=color)
     # Handheld-safe margins and a single focus ring shared by all actions.
+    paired = active >= 5
+    extra = active == 10
+    if paired:
+        active -= 5
     text(26,30,'GAMES',22,cream,title=True)
     d.line((162,30,420,30),fill='#304868',width=2)
     text(613,29,'GAME BOY ADVANCE',17,mint,'rm')
-    box((22,58,617,324),'#142d4b',gold if active==0 else '#305174',4,18)
-    mask=Image.new('L',art.size)
-    ImageDraw.Draw(mask).rounded_rectangle((0,0,243,243),12,255)
-    im.paste(art,(361,69),mask)
-    text(46,111,'BARRELWING',29,deep,title=True)
-    text(46,107,'BARRELWING',29,gold,title=True)
-    text(46,148,'THE GREAT SKY HEIST',21)
-    text(46,191,'SKY SPRINT EDITION',18,mint)
-    box((46,236,321,291),gold if active==0 else '#253f60',r=10)
-    c=navy if active==0 else cream
-    d.polygon([(73,252),(73,275),(89,264)],fill=c)
-    text(107,265,'PLAY GAME',20,c,title=True)
+    if paired:
+        box((22,58,617,223),'#142d4b',gold if active==0 else '#305174',4,16)
+        icon=art.resize((140,140),Image.Resampling.LANCZOS)
+        mask=Image.new('L',icon.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0,0,139,139),12,255)
+        im.paste(icon,(36,71),mask)
+        text(198,100,'BARRELWING',25,gold if active==0 else cream,title=True)
+        text(198,141,'THE GREAT SKY HEIST',20)
+        text(198,183,'SKY SPRINT EDITION',18,mint)
+        box((22,235,617,324),'#142d4b',gold if extra else '#305174',4,14)
+        box((48,255,110,303),deep,mint,2,6)
+        box((57,261,101,282),'#285474',mint,1,3)
+        for x in range(60,102,8):
+            d.line((x,291,x,297),fill=gold,width=3)
+        size=22
+        while size>12 and d.textlength(second,font=font(size,False))>470:
+            size-=1
+        text(133,279,second,size,gold if extra else cream)
+    else:
+        box((22,58,617,324),'#142d4b',gold if active==0 else '#305174',4,18)
+        mask=Image.new('L',art.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0,0,243,243),12,255)
+        im.paste(art,(361,69),mask)
+        text(46,111,'BARRELWING',29,deep,title=True)
+        text(46,107,'BARRELWING',29,gold,title=True)
+        text(46,148,'THE GREAT SKY HEIST',21)
+        text(46,191,'SKY SPRINT EDITION',18,mint)
+        box((46,236,321,291),gold if active==0 else '#253f60',r=10)
+        c=navy if active==0 else cream
+        d.polygon([(73,252),(73,275),(89,264)],fill=c)
+        text(107,265,'PLAY GAME',20,c,title=True)
     for i,label in enumerate(('Settings','Tools','Power')):
         x=22+i*202
         selected=active==i+1
@@ -83,7 +110,7 @@ def render(active):
 
 
 with (out/'screens.h').open('w') as header:
-    for i in range(5):
+    for i in range(11):
         screen=render(i)
         screen.save(out/f'home-{i}.png')
         rgb=screen.tobytes()
