@@ -76,7 +76,11 @@ GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordi
 
 BW1 codes still select the same seed and class. Solid-gate challenge records set the high bit of the SRAM course key to keep the previous rules separate. The existing ring still evicts older entries as it fills. Ordinary class bests carry forward. Practice skips score writes.
 
-### GBA Sprint ruleset 4
+### GBA Sprint ruleset 5
+
+The wider gates and repeat flap use course key prefix 0x20000000. Existing class bests and BW1 code syntax are preserved. Compare seeded results on the same ruleset only.
+
+### Historical GBA Sprint ruleset 4
 
 Only spike beds damage the courier. The course key uses 0x40000000 to isolate these scores from past rules. BW1 codes still select the same seed and class. The two-slot SRAM layout and ordinary class records are unchanged. Do not import emulator save states from an older executable.
 

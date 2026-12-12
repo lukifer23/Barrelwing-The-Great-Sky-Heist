@@ -2,7 +2,7 @@
 
 ## Flying through gates
 
-Ordinary pillars stop travel without damage. Tap A repeatedly to climb from a low stop or release it to descend from a high stop. Red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
+Ordinary pillars stop travel without damage. Tap A for an immediate lift, hold to keep climbing or release to drop. Classic openings are 48–56 GBA pixels tall, Gale 36–43 and Practice 62. Red floor spikes appear after the second gate and every third gate thereafter. Stay above the white tips. Practice has no spikes and never saves a score. Start pauses, B from pause returns to the title and Select + Start exits through goodluckOS.
 
 ## GBA Sky Sprint edition
 

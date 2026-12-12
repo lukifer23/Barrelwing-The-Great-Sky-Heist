@@ -48,9 +48,10 @@ namespace
     constexpr int acorn_pool = gate_pool * 3;
 
     constexpr int physics_gravity = 620;
-    constexpr int flap_impulse = -214;
+    constexpr int flap_velocity = -250;
+    constexpr int repeat_ms = 250;
     constexpr int flap_cooldown_ms = 150;
-    constexpr int max_fall = 420;
+    constexpr int max_fall = 280;
 
     struct sprint_class
     {
@@ -63,8 +64,8 @@ namespace
     };
 
     constexpr sprint_class classes[2] = {
-        { "CLASSIC", 3, 110, 195, 56, 78 },
-        { "GALE", 1, 145, 215, 50, 62 },
+        { "CLASSIC", 3, 110, 195, 96, 112 },
+        { "GALE", 1, 145, 215, 72, 86 },
     };
 
     enum class state
@@ -100,6 +101,7 @@ namespace
     enum mode { classic, gale, practice, family };
     int selection = classic;
     bool training = false;
+    bool repeat_armed = false;
     int buffered_flap = 0;
     int blocked = 0;
     volatile int missed_frames = 0;
@@ -239,6 +241,7 @@ namespace
     void render_title()
     {
         pip->set_visible(true);
+        pip->set_scale(1);
         pip->set_position(-92, -30 + selection * 17);
         text_sprites.clear();
         text_generator.set_center_alignment();
@@ -298,7 +301,7 @@ namespace
         if(training) write_text("NO SCORE / ENDLESS TRIES", -25);
         else write_text(run_code(), -25);
         write_text(training ? "FLY THROUGH THE GAPS" : "PILLARS SAFE / AVOID SPIKES", -8);
-        write_text("TAP A TO RISE / LET GO TO FALL", 12);
+        write_text("HOLD A TO CLIMB / RELEASE TO DROP", 12);
         highlight("A  FLY   B  BACK", 30);
     }
 
@@ -335,8 +338,8 @@ namespace
             text_generator.set_center_alignment();
             if(training) highlight("PRACTICE   START  PAUSE", -70);
             else highlight("BLOCKED", -72);
-            if(blocked) highlight(blocked > 0 ? "TAP A TO CLIMB" : "LET GO TO DROP", 70);
-            else write_text("TAP A TO FLY THROUGH GAPS", 70);
+            if(blocked) highlight(blocked > 0 ? "HOLD A TO CLIMB" : "LET GO TO DROP", 70);
+            else write_text("HOLD A TO FLY THROUGH GAPS", 70);
             return;
         }
         text_generator.generate(-112, -72, "SCORE " + bn::to_string<48>(score), text_sprites);
@@ -355,11 +358,12 @@ namespace
     {
         challenge_mode = challenge;
         training = !challenge && selection == practice;
+        repeat_armed = false;
         buffered_flap = blocked = 0;
         run_seed = seed;
         class_index = selected_class;
         current_class = classes[class_index];
-        if(training) current_class.gap_min = current_class.gap_max = 100;
+        if(training) current_class.gap_min = current_class.gap_max = 124;
         sprint_course.reset(seed);
         player_y = 132;
         player_velocity = 0;
@@ -385,6 +389,7 @@ namespace
         hide_all_game_sprites();
         for(auto* bg : {&sky_bg, &mid_bg, &tree_bg, &cloud_bg}) (*bg)->set_x(0);
         pip->set_visible(true);
+        pip->set_scale(1);
         pip->set_position(0, 55);
         pip->set_tiles(bn::sprite_items::pip.tiles_item(), 0);
         refresh_heart_visibility();
@@ -572,15 +577,18 @@ namespace
         {
             player_velocity = bn::fixed(max_fall);
         }
-        if(flap_pressed) buffered_flap = 5;
-        if(buffered_flap && elapsed_ms - last_flap_ms >= flap_cooldown_ms)
+        if(!bn::keypad::a_held()) repeat_armed = false;
+        if(flap_pressed)
+        {
+            repeat_armed = true;
+            buffered_flap = 5;
+        }
+        const int since_flap = elapsed_ms - last_flap_ms;
+        if((buffered_flap && since_flap >= flap_cooldown_ms) || (repeat_armed && since_flap >= repeat_ms))
         {
             buffered_flap = 0;
-            player_velocity += bn::fixed(flap_impulse);
-            if(player_velocity < bn::fixed(-250))
-            {
-                player_velocity = bn::fixed(-250);
-            }
+            // A late tap must reverse even a terminal-speed fall.
+            player_velocity = flap_velocity;
             last_flap_ms = elapsed_ms;
             bn::sound_items::flap.play(0.45);
         }
@@ -682,7 +690,7 @@ namespace
         remove_offscreen_gates();
         ensure_gates();
         score = distance.round_integer() / 6 + acorn_score;
-        pip->set_position(screen_x(bn::fixed(player_x)), screen_y(player_int_y) - assets::pip_feet_from_center);
+        pip->set_position(screen_x(bn::fixed(player_x)), screen_y(player_int_y) - assets::pip_feet_from_center * 3 / 4);
         pip->set_visible(true);
         if(elapsed_ms - last_flap_ms < 140)
         {
@@ -841,6 +849,7 @@ namespace
         {
             current_state = state::playing;
             text_sprites.clear();
+            pip->set_scale(bn::fixed(0.75));
             ensure_gates();
             update_playing(bn::keypad::a_pressed());
         }
@@ -850,6 +859,8 @@ namespace
     {
         if(bn::keypad::start_pressed())
         {
+            repeat_armed = false;
+            buffered_flap = 0;
             current_state = state::paused;
             bn::music::pause();
             render_pause();

@@ -9,9 +9,9 @@ import { objectIds } from '../src/game/data/objectIds';
 import { ANIMS, IMAGES, SHEETS, SFX } from '../src/game/data/assets';
 import { CHARACTERS } from '../src/game/data/characters';
 import { FIGHT_STYLES } from '../src/game/data/brawl';
-import { SPRINT_CLASSES } from '../src/game/data/sprint';
+import { SPRINT_CLASSES, SPRINT_FLIGHT } from '../src/game/data/sprint';
 import { goldenCourse, SPRINT_CANONICAL, SPRINT_COURSE_VERSION } from '../src/game/data/sprint/course';
-import { FLIGHT, GAME_HEIGHT, PHYSICS } from '../src/game/config';
+import { GAME_HEIGHT, PHYSICS } from '../src/game/config';
 import { contactSheet, exportBackground, exportGbaSingleCell, exportGbaSpriteSheet } from './handheld/image';
 import { buildSprintModule, sprintModuleInfo } from './handheld/mod';
 
@@ -243,7 +243,7 @@ export async function exportHandheld(options: ExportOptions = {}): Promise<{ out
     version: SPRINT_COURSE_VERSION,
     canonical: { ...SPRINT_CANONICAL, scaleToGba: 0.5, gbaWidth: 240, gbaHeight: 160, playfieldTop: 25, playfieldHeight: 135 },
     classes: SPRINT_CLASSES,
-    physics: { ground: PHYSICS, flight: FLIGHT },
+    physics: { ground: PHYSICS, flight: SPRINT_FLIGHT },
     course: { minY: 50, maxY: GAME_HEIGHT - 34, gateWidth: 34, gateSpacingBase: 1.5, gateSpacingMin: 1.05 },
     golden: {
       seed: 0x12345678,

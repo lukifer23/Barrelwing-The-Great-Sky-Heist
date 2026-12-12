@@ -79,11 +79,11 @@ namespace barrelwing
         }
     }
 
-    // BW1 encodes the course seed. Keep spike-only records separate from
+    // BW1 encodes the course seed. Keep hold-to-climb records separate from
     // earlier rules without changing the SRAM layout.
     static uint32_t course_key(uint32_t seed, int sprint_class)
     {
-        return 0x40000000u | (((seed << 1) | uint32_t(sprint_class)) + 1);
+        return 0x20000000u | (((seed << 1) | uint32_t(sprint_class)) + 1);
     }
 
     uint32_t save_data::challenge_best(uint32_t seed, int sprint_class) const

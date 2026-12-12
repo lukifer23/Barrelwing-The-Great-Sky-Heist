@@ -401,7 +401,7 @@ export class SkySprintScene extends Phaser.Scene {
     this.frameCarry += dt * 60;
     while (this.frameCarry >= 1000 && this.run.hearts > 0) {
       this.frameCarry -= 1000;
-      const event = this.run.step(this.queuedFlap);
+      const event = this.run.step(this.queuedFlap, this.inputMgr.jumpHeld);
       this.queuedFlap = false;
       if (event.flapped) {
         this.player.play(this.player.animation('jump'), true);
@@ -423,7 +423,7 @@ export class SkySprintScene extends Phaser.Scene {
     this.player.setAlpha(this.run.protectionMs && Math.floor(this.run.tick / 4) % 2 === 0 ? 0.38 : 1);
     this.drawCourse();
     this.updateHearts();
-    this.hudScore.setText(this.run.blocked ? (this.run.blocked === 'rise' ? 'FLAP TO RISE' : 'LET GO TO DROP')
+    this.hudScore.setText(this.run.blocked ? (this.run.blocked === 'rise' ? 'HOLD TO RISE' : 'LET GO TO DROP')
       : this.score.toLocaleString('en-US') + '   ·   ' + Math.floor(this.distance) + 'm');
     if (!this.run.hearts) { this.gameOver(); return; }
 

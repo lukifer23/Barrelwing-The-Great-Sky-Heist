@@ -448,7 +448,7 @@ test('Gale selection, gate spacing on resize and a one-hit result preserve separ
   await page.setViewportSize({ width: 800, height: 600 });
   const gates = await page.evaluate(() => {
     const s = (window as any).__game.scene.getScene('SkySprint');
-    return { hearts: s.player.hearts, narrow: s.gates.every((g: any) => g.gapH >= 50 && g.gapH <= 62),
+    return { hearts: s.player.hearts, narrow: s.gates.every((g: any) => g.gapH >= 72 && g.gapH <= 86),
       spaced: s.gates.every((g: any, i: number) => i === 0 || g.x - s.gates[i - 1].x >= 145) };
   });
   expect(gates).toEqual({ hearts: 1, narrow: true, spaced: true });

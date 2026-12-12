@@ -294,6 +294,13 @@ def main():
         game.advance(classic_trace)
     require(game.number('distance') == stopped and game.number('hearts') == 3)
     game.screenshot(out / 'safe-pillar.ppm')
+    # Recover from rest using one continuous button hold.
+    for _ in range(55):
+        game.advance(classic_trace, A)
+        if game.number('passed_count'):
+            break
+    require(game.number('passed_count') == 1 and game.number('hearts') == 3, 'Hold failed to clear pillar')
+    game.screenshot(out / 'hold.ppm')
     classic = pilot(game, classic_trace, 4100)
     require(classic['passed'] >= 33 and classic['acornPoints'] > 0 and classic['heartsRemaining'] == 3, classic)
     land_on_spikes(game, classic_trace, out)
@@ -427,7 +434,7 @@ def main():
     require(game.save() == family and game.number("saved") == score)
     # The seeded Gale run may set a course record but must leave ordinary Gale untouched.
     require(struct.unpack_from("<II", family, 256 + 16 + 8) ==
-            (0x40000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
+            (0x20000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
 
     # Fill a valid v2 ring at the wrap boundary, then finish an ordinary Gale flight.
     full = bytearray(family)
@@ -448,15 +455,15 @@ def main():
     ordinary_score = game.number("score")
     require(ordinary_score > 0 and struct.unpack_from("<II", ordinary, 136) == (score, ordinary_score))
     require(ordinary[144:232] == full[272:360], "Unrelated course records changed")
-    require(struct.unpack_from("<III", ordinary, 232) == (0x40000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
+    require(struct.unpack_from("<III", ordinary, 232) == (0x20000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
             "Full course ring did not evict slot 11 and wrap")
     for _ in range(2):
         game.power_cycle(ordinary)
         require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
                 (score, ordinary_score), "Ordinary bests changed on cold boot")
     (out / 'replay.json').write_text(json.dumps([
-        {'ruleset': 4, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
-        {'ruleset': 4, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
+        {'ruleset': 5, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
+        {'ruleset': 5, 'category': 'gale', 'seed': challenge_seed, 'trace': gale_trace},
     ]) + '\n')
     rom_hash = hashlib.sha256(Path(config.rom).read_bytes()).hexdigest()
     elf_hash = hashlib.sha256(Path(config.elf).read_bytes()).hexdigest()

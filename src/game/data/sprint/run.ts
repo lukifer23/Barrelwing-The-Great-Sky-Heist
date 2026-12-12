@@ -1,8 +1,8 @@
-import { FLIGHT, PHYSICS } from '../../config';
-import { SPRINT_CLASSES, type SprintClass } from '../sprint';
+import { PHYSICS } from '../../config';
+import { SPRINT_CLASSES, SPRINT_FLIGHT, type SprintClass } from '../sprint';
 import { SprintCourse, type CourseGate } from './course';
 
-export const SPRINT_RULESET = 4;
+export const SPRINT_RULESET = 5;
 export const SPIKE_OFFSET = 96;
 const FIXED = 4096;
 const TICK = Math.floor(FIXED / 60);
@@ -56,7 +56,7 @@ export class SprintRun {
     }
   }
 
-  step(flap: boolean): { flapped: boolean; hit: boolean; acorns: number } {
+  step(flap: boolean, held = false): { flapped: boolean; hit: boolean; acorns: number } {
     const event = { flapped: false, hit: false, acorns: 0 };
     if (this.hearts === 0) return event;
     const speed = this.category === 'classic'
@@ -65,9 +65,10 @@ export class SprintRun {
     this.tick++;
     const elapsed = this.elapsedMs;
     let travel = Math.floor(speed * FIXED / 60);
-    this.rawVelocity = Math.min(PHYSICS.maxFall * FIXED, this.rawVelocity + FLIGHT.gravity * TICK);
-    if (flap && elapsed - this.lastFlapMs >= FLIGHT.minFlapGapMs) {
-      this.rawVelocity = Math.max(FLIGHT.maxRise * FIXED, this.rawVelocity + FLIGHT.flapImpulse * FIXED);
+    this.rawVelocity = Math.min(SPRINT_FLIGHT.maxFall * FIXED, this.rawVelocity + SPRINT_FLIGHT.gravity * TICK);
+    const sinceFlap = elapsed - this.lastFlapMs;
+    if ((flap && sinceFlap >= SPRINT_FLIGHT.minFlapGapMs) || (held && sinceFlap >= SPRINT_FLIGHT.repeatMs)) {
+      this.rawVelocity = SPRINT_FLIGHT.flapVelocity * FIXED;
       this.lastFlapMs = elapsed;
       event.flapped = true;
     }

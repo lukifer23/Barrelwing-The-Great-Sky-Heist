@@ -193,3 +193,28 @@ test('both lips of a Sprint gap are safe and only an exposed spike bed deals dam
     assert.equal(run.step(false).hit, false);
   }
 });
+
+test('Sprint reverses a fast fall and a sustained hold recovers a blocked courier', async () => {
+  const { SprintRun } = await import('../src/game/data/sprint/run');
+  for (const category of ['classic', 'gale'] as const) {
+    const fall = new SprintRun(27, category);
+    fall.rawVelocity = 280 * 4096;
+    const y = fall.y;
+    assert.equal(fall.step(true).flapped, true);
+    assert.ok(fall.y < y && fall.velocity === -250);
+    for (let i = 0; i < 23; ++i) fall.step(false);
+    assert.ok(y - fall.y > 50);
+    for (let seed = 1; seed <= 128; ++seed) {
+      const run = new SprintRun(seed * 7907, category);
+      const first = run.gates[0];
+      assert.ok(first.gapH >= (category === 'classic' ? 96 : 72));
+      run.rawDistance = (first.x - 136) * 4096;
+      run.rawY = 236 * 4096;
+      run.step(false);
+      assert.equal(run.blocked, 'rise');
+      for (let frame = 0; frame < 90 && !run.passes; frame++) run.step(frame === 0, true);
+      assert.equal(run.passes, 1, category + ' seed ' + run.seed);
+      assert.equal(run.hearts, category === 'classic' ? 3 : 1);
+    }
+  }
+});
