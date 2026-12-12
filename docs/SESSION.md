@@ -1,5 +1,11 @@
 # Development handoff
 
+## 2026-12-11 Native route and combat update
+
+Installed clean b6e0a0d from artifacts/tekko-native-C6TBWTZs. The previous candidate had visible layer seams. Reviewed and corrected before deployment. See [physical tests](TEKKO_ONE.md). The host logs are under artifacts/linux/fresh-port6, wind-TdjUdE7e and soak-igAV4F9K. The ARM simulation binary is under artifacts/tekko-mechanics-M19lyJmZ. Flight work after the installed revision is separate from the two-stage menu.
+
+Next integrate Cloudvine ground entry, gate rendering from the same openings as collision, non-damaging obstruction recovery, flight exit onto solid terrain and checkpoint restart. Add bird, wisp, Swift and wind crystals before exposing stage 3. Replace two-stage save and menu assumptions with stable ID records, migrate both older versions and test all three profiles. Revisit visual contrast, controller latency and the reported exit reboot with a sustained live playtest.
+
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
 ## 2026-12-11 Native pacing and movement

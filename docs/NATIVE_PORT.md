@@ -48,3 +48,9 @@ The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home 
 ## What is still missing
 
 The native preview has two stages and Pip. Remaining work includes Cloudvine Drift and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue, Trials and Brawl. The first two scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.
+
+## Standalone flight and stress checks
+
+Run `bash handheld/tekko/check-mechanics.sh` with the same Node and Zig setup as the campaign build. It exports authored content, tests malformed flight data and prints a fresh directory and ARM checksums. The mechanics executable uses no window or save. The host equivalent is compiled by build-campaign.sh.
+
+Cloudvine geometry comes from the authored level and the flight constants in game config. Fixed input sequences begin at each channel entrance with local tick zero. They test opening boundaries, movement and successful passage with space to land. They exclude terrain transitions, enemy interaction and the in-game clock phase on arrival. The campaign exporter rejects unsupported enemy, powerup, barrel and decoration variants for playable deliveries.

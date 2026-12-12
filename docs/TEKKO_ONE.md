@@ -1,5 +1,13 @@
 # Tekko One testing
 
+## Route guidance and combat, 2026-12-11
+
+Native b6e0a0d adds door and ladder directions, gem counts, route progress, shield and pickup messages, directional barrel warnings, foliage behind platforms and an ascending backdrop. Direct tests first failed on grounded knockback and overdue barrel bounces. The corrected mechanics passed on ARM. The scripted application cleared Acorn Trail with 6,336 points and Barrel Bridge with 3,835 points, one gem and six ladders. The isolated journal reloaded. Across 1,557 scripted updates including drawing and presentation, median was 18.061 ms, p95 18.276 ms, p99 18.982 ms and maximum 19.141 ms. Peak memory was 21,356 KiB.
+
+The executable and manifest matched USB readback. Both previous files were preserved on and off the card. USB A launched Campaign and B returned from its title to home. One successful exit cannot rule out an intermittent restart. Bundle SHA-256 `caf0b94a48acfbb1e131643798bdd3f93f3d9ce055a43f85523c686537d82071`, installed executable `7ba6aa9d7874c7683d73563e137470af508f49a6b519daf02f2018ee712fbdae`.
+
+A separate simulation exercise on ARM and the ASan/UBSan host ran 216,000 accelerated ticks, 139 Continues and 25 peak barrels under the same movement sequence. It exercises one hour of simulated ground play without rendering, audio or save I/O. The two isolated Cloudvine routes also passed. Physical input latency, actual hour-long gameplay and thermal behavior remain unmeasured.
+
 ## Native cadence and ladder update, 2026-12-11
 
 Clean source `f9bea81` ran the [live-loop checkpoint test](NATIVE_PORT.md) on the panel. Across 398 simulation ticks and 365 presentation intervals, 32 frames included multiple ticks and no backlog reset occurred. Median 18.137 ms, p95 18.340 ms, p99 19.066 ms and maximum 19.217 ms. The host dummy driver had zero multi-update frames. The difference explains why testing the camera on the host alone missed this cadence. A synthetic 551-frame constant-speed check at 55.131 Hz covers the interpolated coordinates. Actual perceived smoothness and button latency need human tests.

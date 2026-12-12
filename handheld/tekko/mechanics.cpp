@@ -158,6 +158,31 @@ static void windChannels() {
     check(moving==4 && passed==10,"missing flight coverage");
     std::puts("Cloudvine two flight channels, 10 gates including 4 moving passed");
 }
+static void soak() {
+    Snapshot save;
+    save.stageId=2;
+    Campaign game(save);
+    int continues=0;
+    size_t peak=0;
+    // One simulated hour of ground play underneath all five spawners.
+    for(int tick=0;tick<216000;++tick) {
+        if(game.status==Campaign::Status::gameOver) {
+            game.continueDelivery();
+            check(game.progress.lives==3 && game.progress.hearts==3 &&
+                game.progress.score==0 && game.barrels.empty(),"Continue reset");
+            ++continues;
+        }
+        check(game.status==Campaign::Status::playing,"soak left gameplay");
+        game.step({.horizontal=tick%360<180 ? 1.f : -1.f,.jump=tick%127==0,
+            .jumpHeld=tick%127<12,.dash=tick%239==0});
+        peak=std::max(peak,game.barrels.size());
+        check(std::isfinite(game.courier.x) && std::isfinite(game.courier.y) &&
+            game.barrels.size()<=48 && game.progress.collected.size()<=game.entities.size(),
+            "simulation escaped authored bounds");
+    }
+    check(continues>=5 && peak>=10,"insufficient barrel exposure");
+    std::printf("216000 ticks, %d Continues, %zu peak barrels\n",continues,peak);
+}
 static void presentation() {
     StickVertical axis;
     check(!axis.sample(.51f) && axis.sample(.53f)==1 && axis.sample(.47f)==1 &&
@@ -180,6 +205,7 @@ int main() {
     presentation();
     windChannels();
     hazards();
+    soak();
     const float tap=height(1),full=height(60);
     std::printf("Ground jump tap %.2f held %.2f\n",tap,full);
     check(tap>20 && full>tap && full<100,"jump range");
