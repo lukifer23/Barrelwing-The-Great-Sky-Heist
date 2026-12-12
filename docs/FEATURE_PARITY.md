@@ -1,12 +1,12 @@
 # Tekko feature parity
 
-This is the native checkpoint at 7fc38a0. Sky Sprint is available separately on the same device.
+This is the native checkpoint at 0a34ac6. Sky Sprint is available separately on the same device.
 
 | Area | Native evidence | Remaining work |
 | --- | --- | --- |
-| Acorn Trail | Scripted ARM clear, checkpoint reload, 44 acorns | Human play, three-gem route and optional objectives |
+| Acorn Trail | Scripted ARM clear, checkpoint reload, 39 acorns | Human play, three-gem route and optional objectives |
 | Barrel Bridge | Scripted ARM clear with all six ladders and rolling barrels | Hazard timing and alternative routes with physical controls |
-| Cloudvine Drift | Reference content reviewed | Two flight zones, ten gates including four moving gates, bird, wisp, Swift, transitions and save progression |
+| Cloudvine Drift | Reference content reviewed | Two flight zones, ten gates including four moving gates, three wind crystals, bird, wisp, Swift, transitions and save progression |
 | Postroot Crossing and eight later deliveries | Reference content only | Export and exercise each in authored order |
 | Nine Sky Trials, bosses and ending | Reference content only | Mechanics, unlocks, narrative, presentation and records |
 | Characters | Pip | Four additional couriers, abilities and unlocks |

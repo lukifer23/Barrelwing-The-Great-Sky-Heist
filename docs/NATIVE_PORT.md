@@ -25,6 +25,10 @@ bash handheld/tekko/build-campaign.sh
 
 The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders both stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
 
+## Native input and save regression checks
+
+A ground dash jump keeps both air flaps. After a clear or defeat, allow 24 ticks and release jump before confirming a choice. Holding a direction alone should not prevent confirmation. During 3,600 idle ticks the host test now observes zero periodic save requests, down from 24. Progress changes can still request a periodic save. Checkpoint, pause and exit paths retain their explicit persistence checks. These counts measure requests in software, not physical flash writes.
+
 ## Installation and recovery
 
 The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN2 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.

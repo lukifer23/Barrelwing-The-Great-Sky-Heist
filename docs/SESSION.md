@@ -2,6 +2,12 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
+## 2026-12-11 Native campaign update
+
+Clean source 0a34ac6 is installed and verified. Host logs are under `artifacts/linux/reliability-9BW73n0k`. The ARM bundle, build record and ten hardware captures are in `artifacts/tekko-native-eathbnwT`. See [device results](TEKKO_ONE.md). Host checks reproduced unnecessary idle writes and a missing flap before the fixes. SDL3 verification and both scripted Tekko clears passed afterward.
+
+Next, measure actual live frame intervals and the number of simulation updates per presentation. Check the camera at 55.131 Hz before tuning scroll speed. Test dash plus jump, rapid A presses at the finish, Save and Exit, a cold boot and profile resume by hand. The earlier reported reboot has no confirmed cause.
+
 ## 2026-12-11 Native Tekko milestone
 
 Source 7fc38a0 runs both native deliveries on the goodluckOS Tekko. See [hardware evidence](TEKKO_ONE.md) and [rebuild and rollback](NATIVE_PORT.md). The clean local rebuild in artifacts/tekko-native-W3Ww56dd reproduced the installed archive byte for byte. Physical screenshots are in artifacts/tekko-native-B0BF85ML/device. The first idle device probe sent its first key before the neutral input frame. The corrected active test verifies both scores after a journal reload. The host ASan/UBSan repeat completed with exit code zero in artifacts/tekko-san-e6hUBmzH. The first sanitizer shell exited with signal 15 after printing the route pass. SDL3 desktop verification, typecheck and launcher checks also passed.

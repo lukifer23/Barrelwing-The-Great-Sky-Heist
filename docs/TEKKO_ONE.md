@@ -1,5 +1,18 @@
 # Tekko One testing
 
+## Native update on goodluckOS, 2026-12-11
+
+Source `0a34ac6` passed a scripted ARM run from temporary storage on the Tekko with an isolated card journal. Acorn Trail reopened the checkpoint and finished with 39 acorns and 6,336 points. Barrel Bridge climbed six ladders, reached 32 active barrels and finished with 20 acorns and 3,772 points. Results survived reload. The executable and manifest were the only changed installed files. Both were backed up on and off the card, checked against the prior build, replaced while idle, verified on-device and read back over USB. USB A opened Campaign and B returned from the title to home. Human control feel, cold boot and sustained stability remain open.
+
+| Measurement | Median | p95 | p99 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Scripted update, draw and present, 1,877 samples | 18.059 ms | 18.239 ms | 18.988 ms | 19.879 ms |
+| DRM display interval at native home, 160 samples | 18.139 ms | 18.140 ms | 18.141 ms | 18.143 ms |
+
+Peak process memory was 21,416 KiB. The panel measured 55.131 Hz, matching the prior RetroArch samples. A 60 Hz fixed simulation with 55.131 presentations per second would need roughly five extra updates per second. This could cause uneven camera motion. The scripted timing loop runs only one update per presentation and cannot establish live frame pacing or input latency.
+
+The full bundle SHA-256 is `77253695aaa42db15ff54a413a2422befad3ad675105cabdebaadd83a4668859`. The installed executable SHA-256 is `c21e2b6fc8cdf4c2faa88b17aee05316e8c9676c895088630c2aaa9da09b71ef`. Earlier hashes below identify previous revisions.
+
 ## Native campaign on goodluckOS, 2026-12-11
 
 The default selection is now **Campaign**. Sky Sprint and the other cartridge remain available below. [Native instructions and recovery](NATIVE_PORT.md) cover the two-stage ARM application and the optional launcher bundle. Historical stock firmware findings below do not describe the current home.
