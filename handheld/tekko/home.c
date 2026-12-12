@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "screens.h"
+#include "volume.h"
 
 extern int uncompress(unsigned char*, unsigned long*, const unsigned char*, unsigned long);
 enum { WIDTH=640, HEIGHT=480 };
@@ -32,12 +33,29 @@ static enum Result move(enum Page *page, enum Action action) {
     return STAY;
 }
 
-static bool draw(SDL_Renderer *renderer, SDL_Texture *texture, enum Page page) {
+static bool draw(SDL_Renderer *renderer, SDL_Texture *texture, enum Page page, int level) {
     unsigned long bytes = sizeof pixels;
     if (uncompress(pixels, &bytes, art[page].data, art[page].size) || bytes != sizeof pixels)
         return false;
     if (SDL_UpdateTexture(texture, NULL, pixels, WIDTH*3) ||
         SDL_RenderClear(renderer) || SDL_RenderCopy(renderer,texture,NULL,NULL)) return false;
+    if (level>=0) {
+        // Speaker and a high-contrast meter above the game card.
+        SDL_SetRenderDrawColor(renderer,7,17,37,255);
+        SDL_RenderFillRect(renderer,&(SDL_Rect){156,5,328,48});
+        SDL_SetRenderDrawColor(renderer,255,202,80,255);
+        SDL_RenderFillRect(renderer,&(SDL_Rect){171,23,10,13});
+        for (int i=0;i<12;++i) SDL_RenderDrawLine(renderer,181+i,23-i,181+i,35+i);
+        SDL_SetRenderDrawColor(renderer,49,73,103,255);
+        SDL_RenderFillRect(renderer,&(SDL_Rect){210,20,258,18});
+        if (level) {
+            SDL_SetRenderDrawColor(renderer,101,231,202,255);
+            SDL_RenderFillRect(renderer,&(SDL_Rect){210,20,(258*level+99)/100,18});
+        } else {
+            SDL_SetRenderDrawColor(renderer,255,80,90,255);
+            for (int i=0;i<4;++i) SDL_RenderDrawLine(renderer,167+i,45,195+i,12);
+        }
+    }
     SDL_RenderPresent(renderer);
     return true;
 }
@@ -87,15 +105,23 @@ static int home(SDL_Renderer *r, SDL_Texture *t) {
 #ifdef __arm__
     if (!pad) return PUPPY;
 #endif
+    struct Volume volume=mixer();
+    int meter=-1;
+    Uint32 expiry=0;
     enum Result result=STAY;
     bool dirty=true, armed=false, focus=true;
     Uint32 last=SDL_GetTicks();
     while (result==STAY) {
-        if (dirty && !draw(r,t,page)) { result=PUPPY; break; }
+        if (changed(&volume)) {
+            meter=volume.level; expiry=SDL_GetTicks()+1500; dirty=true;
+        } else if (meter>=0 && SDL_TICKS_PASSED(SDL_GetTicks(),expiry)) {
+            meter=-1; dirty=true;
+        }
+        if (dirty && !draw(r,t,page,meter)) { result=PUPPY; break; }
         dirty=false;
         SDL_Event e;
         if (!armed && focus && SDL_GetTicks()-last>=180 && neutral(pad)) armed=true;
-        if (!SDL_WaitEventTimeout(&e,armed ? 250 : 20)) continue;
+        if (!SDL_WaitEventTimeout(&e,armed ? 65 : 20)) continue;
         enum Action action=NONE;
         if (e.type==SDL_QUIT) result=PUPPY;
         if (e.type==SDL_CONTROLLERDEVICEADDED && !pad) {
@@ -125,13 +151,17 @@ static int home(SDL_Renderer *r, SDL_Texture *t) {
             if (page==CONFIRM) { armed=false; last=SDL_GetTicks(); }
         }
     }
+    if (volume.fd>=0) close(volume.fd);
     if (pad) SDL_GameControllerClose(pad);
     return result;
 }
 
 static int check(SDL_Renderer *r, SDL_Texture *t) {
     enum Page p=GAME;
-    for(int i=0;i<=CONFIRM;i++) if(!draw(r,t,(enum Page)i)) return 1;
+    for(int i=0;i<=CONFIRM;i++) if(!draw(r,t,(enum Page)i,-1)) return 1;
+    if(percentage(46,0,63,true)!=73 || percentage(63,0,63,true)!=100 ||
+       percentage(46,0,63,false)!=0 || percentage(0,0,0,true)!=-1) return 1;
+    for(int i=0;i<=100;i+=50) if(!draw(r,t,GAME,i)) return 1;
     if(move(&p,decode(SDL_CONTROLLER_BUTTON_A))!=PLAY) return 1;
     move(&p,decode(SDL_CONTROLLER_BUTTON_DPAD_DOWN));
     if(move(&p,ACCEPT)!=CONFIG) return 1;
@@ -147,6 +177,8 @@ static int check(SDL_Renderer *r, SDL_Texture *t) {
 }
 
 int main(int argc,char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--volume")) return messages(false);
+    if (argc==2 && !strcmp(argv[1],"--level")) return messages(true);
     bool verify=argc==2 && !strcmp(argv[1],"--verify");
     if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)) return 1;
     SDL_ShowCursor(SDL_DISABLE);

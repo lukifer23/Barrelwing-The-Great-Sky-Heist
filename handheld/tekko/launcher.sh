@@ -16,7 +16,14 @@ fi
 if [ -x "$home" ] && [ -r "$game" ]; then
     "$home"
     case "$?" in
-        10) doas /usr/local/bin/appctl launch-application "retroarch -L /usr/lib/libretro/mgba_libretro.so $game" ;;
+        10)
+            emulator="retroarch -L /usr/lib/libretro/mgba_libretro.so"
+            overlay=/home/player/.local/volume.cfg
+            if [ -r "$overlay" ] && "$home" --level >/dev/null; then
+                doas /usr/local/bin/appctl launch-application "$home --volume | $emulator --appendconfig $overlay $game"
+            else
+                doas /usr/local/bin/appctl launch-application "$emulator $game"
+            fi ;;
         11) doas /usr/local/bin/appctl launch-application system-settings ;;
         13) doas /sbin/poweroff ;;
         *) exec /usr/bin/puppy ;;
