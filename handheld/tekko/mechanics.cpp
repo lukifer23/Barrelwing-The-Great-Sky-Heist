@@ -1,6 +1,7 @@
 // Run the real campaign simulation on the handheld without opening a window or a save.
 #include "campaign.hpp"
 #include "cloudvine.hpp"
+#include "pilot.hpp"
 #include "presentation.hpp"
 #include <algorithm>
 #include <cmath>
@@ -117,7 +118,26 @@ static void driftChecks() {
     check(c.waitingAtGate() && c.courier.x==670 && c.progress.hearts==3,"pillar pass-through or damage");
     for(int tick=0;tick<75;++tick) c.step({});
     check(c.courier.x>706,"descent did not release from gate");
-    std::puts("Cloudvine entrance, gate stop, recovery and six pickups passed");
+    // Enter at a second phase of the oscillating gates. From here only
+    // run, jump and dash inputs drive the whole level, including all gems.
+    Campaign route(s);
+    for(int i=0;i<189;++i) route.step({});
+    test::pilotDrift(route,[&](Input input){route.step(input);});
+    check(std::count_if(route.entities.begin(),route.entities.end(),[](const auto& e) {
+        return e.object.kind==ObjectKind::gem && e.removed;
+    })==3 && route.progress.lives==3,"three-gem route");
+    auto retry=route.progress;
+    retry.lives=1;
+    Campaign death(retry);
+    const auto checkpoint=death.courier.x;
+    check(retry.checkpoint && checkpoint>1300,"missing checkpoint");
+    death.courier.y=death.stage.height+80;
+    death.step({});
+    check(death.status==Campaign::Status::gameOver,"pit defeat");
+    death.continueDelivery();
+    check(death.status==Campaign::Status::playing && death.courier.x==checkpoint &&
+        death.progress.score==0 && death.progress.collected==retry.collected,"Cloudvine Continue");
+    std::puts("Cloudvine entrance, gates, six pickups, three-gem clear and Continue passed");
 }
 static void hazards() {
     Campaign game;
