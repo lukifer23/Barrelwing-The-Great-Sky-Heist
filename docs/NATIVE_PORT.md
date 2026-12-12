@@ -1,0 +1,40 @@
+# Tekko native campaign
+
+The active goodluckOS installation runs Campaign as a Linux application. Sky Sprint remains a GBA cartridge in mGBA. Both entries and the existing second cartridge are reachable from the 640×480 home. This installation targets the tested device and OS combination. Other Tekko variants and the factory firmware have not been validated for this executable.
+
+## Play
+
+Choose Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. To play Sky Sprint press Down once from the initial home selection.
+
+## Implementation
+
+* `handheld/tekko/campaign.cpp` supplies the SDL2 display, monotonic clock, input dispatch, volume feedback, exit and optional bounded verification mode. The live loop schedules 60 simulation updates per second independently of presentation. It discards excessive backlog after a stall of more than four intervals.
+* `handheld/native/desktop.cpp` contains shared scene transitions, HUD, drawing and save requests with separate SDL2 and SDL3 calls. The campaign and journal have no SDL dependency. The native game draws in a 480×360 logical area on a 640×480 panel.
+* `handheld/tekko/audio.hpp` mixes preloaded mono signed 16-bit 22,050 Hz tracks and effects. The on-device audio driver reported ALSA. No audio recordings or subjective listening results were collected.
+* `handheld/tekko/controls.hpp` maps SDL controller events and held states. The volume display observes the existing headphone mixer. Physical volume keys and sustained analog movement need a human check.
+* `handheld/native/pilot.hpp` drives both platform verifiers with gameplay inputs. Only verification uses scripted play. The live executable takes ordinary SDL input.
+
+## Rebuild on Linux
+
+Follow [the Linux prerequisites](LINUX_SETUP.md) and [the private SDL2 SDK setup](../handheld/tekko/README.md). Use the verified matching library copies. The ARM build uses Zig 0.14.1, C++20, Cortex-A7, arm-linux-gnueabihf.2.36, hard float and /lib/ld-linux-armhf.so.3. Dynamic dependencies include libSDL2-2.0.so.0, libm.so.6 and libc.so.6. The game uses the firmware's libraries in place. Keep the private SDK, second game title and resulting personal build artifacts outside Git.
+
+~~~sh
+npm ci
+bash handheld/tekko/build-campaign.sh
+~~~
+
+The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders both stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
+
+## Installation and recovery
+
+The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN2 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
+
+1. Back up the active wrapper, home, configuration, native bundle and any saves privately. Stop if their identities differ from the expected installation. Keep a verified recovery copy off the card.
+2. Transfer a freshly verified package over MTP. Compare SHA-256 on the device. Extract into a new staging directory on the same volume with tar --no-same-owner -xzf. This HOME uses FAT. Verify every member with sha256sum -c SHA256SUMS, check the shell syntax and confirm both executables have execute access.
+3. With home idle use appctl to test the staged menu with --verify. Run bw-campaign with absolute content path, a new output path under /tmp and --verify. An optional final real parent directory creates a fresh random bw-check-* journal directory for card acceptance. Never point a test at the user's journal. Retain test logs and screenshots privately before removing only the known test files.
+4. With no game open, retain the old directory under a unique rollback name. Promote the staged directory, sync, then promote the checked wrapper by same-volume rename and sync. Restart the launcher via the supported supervisor. Verify file hashes again. Reopen MTP before reading back files that were renamed on the console.
+5. To disable the native choice, set the native directory aside while idle. The wrapper falls back to the original home. For full rollback restore the verified prior wrapper from the private backup. Preserve bw-saves and both emulator save locations. No firmware or partition update is needed.
+
+## What is still missing
+
+The native preview has two stages and Pip. Remaining work includes Cloudvine Drift and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue, Trials and Brawl. The first two scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.

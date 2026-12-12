@@ -1,5 +1,24 @@
 # Tekko One testing
 
+## Native campaign on goodluckOS, 2026-12-11
+
+The default selection is now **Campaign**. Sky Sprint and the other cartridge remain available below. [Native instructions and recovery](NATIVE_PORT.md) cover the two-stage ARM application and the optional launcher bundle. Historical stock firmware findings below do not describe the current home.
+
+An on-device run of source 7fc38a0 used the OpenGL ES 2 renderer, ALSA, a detected SDL controller, a new test journal on the card and scripted scene inputs. It collected 44 acorns in Acorn Trail, saved at a checkpoint, reopened the journal, resumed and finished with score 6,634. Barrel Bridge reached all six ladder tops with up to 32 barrels active. The score was 3,772 with 20 acorns. Both bests and completion state were read back. The regular campaign profile directory was excluded from testing.
+
+| Sample | Measured value |
+| --- | --- |
+| Active update, draw and presentation calls | 1,891 |
+| Median | 18.060 ms |
+| p95 | 18.294 ms |
+| p99 | 19.002 ms |
+| Maximum | 20.441 ms |
+| Process peak resident memory | 21,484 KiB |
+
+The probe performs one simulation update per presentation. It excludes capture, menu transitions and input polling from the timing samples. The live loop schedules simulation independently. These measurements cannot establish end-to-end latency, exact displayed FPS or an absence of dropped frames. The native title opened and closed through the installed menu using USB button events. No human testing of this revision was assumed.
+
+The verified bundle is 3,554,449 bytes with SHA-256 `8643f602ab8e13fcac3f8be9f88c2ab7a557005b90bde04b4b788288c4afa6d5`. The ARM executable hash is `14eb6d8b694ee9b8f3ff371a1dfa135b95a10ccb8d41905f471e5504132bf986`. FAT rejected extraction ownership metadata. All payload hashes, the shell syntax and executable access were verified before activation. Both the prior launcher and a private off-card copy were retained.
+
 ## Installed Tekko build, 2026-12-11
 
 Installed clean build d227889 over USB. The 305,168-byte ROM has SHA-256 `3b8e409ef044477686e6cfe5dd40098c7dce4fa14a56000990df4ee173a41187`. Verified on-device SHA-256 and byte comparison after remount. Regular SRAM and RetroArch configuration matched the private snapshot. The console was left at home.

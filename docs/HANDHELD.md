@@ -1,5 +1,9 @@
 # Barrelwing handheld builds
 
+## Campaign and Sky Sprint
+
+The [native campaign](NATIVE_PORT.md) runs Acorn Trail and Barrel Bridge. The following three routes belong to the separate Sky Sprint entry.
+
 ## Tekko route progression
 
 Select Deliveries and press A to start. Left and Right select unlocked routes on Ready. During play they move the courier in either direction. Hold A for a higher jump, tap A again in midair to flap, use B to dash and Up or Down to climb. Follow the HUD toward missing cargo or ladders and POSTBOX once the job is done. Return to the red box to finish. Start pauses and B from pause returns to the title.

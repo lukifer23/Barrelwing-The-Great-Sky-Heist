@@ -2,6 +2,12 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
+## 2026-12-11 Native Tekko milestone
+
+Source 7fc38a0 runs both native deliveries on the goodluckOS Tekko. See [hardware evidence](TEKKO_ONE.md) and [rebuild and rollback](NATIVE_PORT.md). The clean local rebuild in artifacts/tekko-native-W3Ww56dd reproduced the installed archive byte for byte. Physical screenshots are in artifacts/tekko-native-B0BF85ML/device. The first idle device probe sent its first key before the neutral input frame. The corrected active test verifies both scores after a journal reload. The host ASan/UBSan repeat completed with exit code zero in artifacts/tekko-san-e6hUBmzH. The first sanitizer shell exited with signal 15 after printing the route pass. SDL3 desktop verification, typecheck and launcher checks also passed.
+
+Next human test the first five minutes using only physical controls. Check the vine approaches, pause menu and Save and Exit, then cold boot and reopen the same profile. Check audio under simultaneous effects and volume changes. Follow up on delayed presses and any reproducible exit restart before expanding to Cloudvine Drift.
+
 ## 2026-12-11 Tekko cartridge audit and Results fix
 
 Current ROM source d227889 on feat/tekko-linux-native. See [findings](AUDIT.md), [physical evidence and hash](TEKKO_ONE.md) and [controls](HANDHELD.md). Full `bash scripts/check-gba.sh` passed. Evidence in `artifacts/gba-emulator-C7rEeO8e` includes the ROM, ELF, build manifest, screenshots, replay and report. Emulator clears took 754, 914 and 873 ticks with three hearts and zero falls. Practice crossed the scrolling boundary in 22,000 frames with 98 gates. Classic and Gale matched 6,401 and 3,783 replay frames. Host delivery tests passed ASan and UBSan. No remote push.

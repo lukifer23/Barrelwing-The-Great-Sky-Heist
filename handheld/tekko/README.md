@@ -1,8 +1,8 @@
 # Barrelwing home for goodluckOS 0.1.0
 
-This SDL2 front end targets the single-game Tekko build. It presents the installed Sky Sprint cartridge, an optional second local game and system actions at 640×480. Other games remain accessible through Puppy if added later. The GBA game continues to use mGBA. It is not the native campaign port.
+The current [native campaign](../../docs/NATIVE_PORT.md) and Sky Sprint have separate entries when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
 
-Use Down to select the optional second cartridge, then Down for Settings and Left or Right for Tools and Power. Up or B returns focus to Play Game. A confirms. Power requires a second press after releasing the button. Tools opens the original Puppy launcher. Start + Select exits an application through goodluckOS. A launcher error or missing game falls back to Puppy. The home uses the supplied pixel fonts and app icon. It only redraws on an input or display event. The launcher exits before the emulator starts.
+Press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
 
 ## Build on Omarchy
 

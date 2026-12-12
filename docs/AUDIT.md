@@ -1,5 +1,9 @@
 # Project audit and improvement record
 
+## December 11, 2026 · Native update
+
+The native game has advanced from the earlier headless test to [two playable stages on the Tekko](TEKKO_ONE.md). The cartridge findings still apply to Sky Sprint. Check human pacing and controls on the two separate builds independently.
+
 ## December 11, 2026 · Remaining gaps on d227889
 
 * **Exit and recovery.** The reboot during an earlier exit remains unexplained. Separate a ROM hang, an emulator exit and a supervisor or kernel restart with timestamps and logs. Test normal exit immediately after a clear and reload after full shutdown. Include the final Results guard in physical acceptance.

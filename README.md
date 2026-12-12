@@ -87,7 +87,7 @@ npm run test:handheld
 npm run rom:gba
 ```
 
-The SDL native desktop preview runs Acorn Trail and Barrel Bridge. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
+The [native Tekko build](docs/NATIVE_PORT.md) and SDL desktop preview run Acorn Trail and Barrel Bridge. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
 
 ## Controls
 
