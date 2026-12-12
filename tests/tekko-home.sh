@@ -60,6 +60,10 @@ export selection=15
 (set +e; . ./launch)
 grep -Fxq './native/bw-campaign ./native/content /home/player/.local/bw-saves' command
 test "$(cat game)" = original
+rm game command
+(set +e; . ./launch)
+grep -Fxq './native/bw-campaign ./native/content /home/player/.local/bw-saves' command
+echo 'Native game starts without a GBA cartridge'
 rm native/content/pip.rgba native/menu native/bw-campaign
 rmdir native/content native
 rm fake-home launch command second

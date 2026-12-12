@@ -99,6 +99,9 @@ void drawRace() {
     const auto& s=*sprint;
     constexpr int offset=45;
     constexpr SDL_Color rose{255,82,107,255};
+    const float shift=-float(Sprint::rounded(s.distance)%64);
+    art.tile("forest_fill",shift,offset+236,width+64,38);
+    art.tile("forest_top",shift,offset+236,width+64,16);
     for(const auto& g:s.gates) {
         const float x=Sprint::rounded(s.relative(g.spec.x));
         const float top=offset+g.spec.gap_y-g.spec.gap_h/2;
@@ -106,7 +109,7 @@ void drawRace() {
         if(x>=-18 && x<498) {
             for(bool upper:{true,false}) {
                 const float y=upper?47:bottom;
-                const float h=upper?top-47:318-bottom;
+                const float h=upper?top-47:offset+236-bottom;
                 fill(x-17,y,34,h,{40,36,45,255});
                 art.tile("forest_fill",x-15,y,30,h);
                 art.draw("plank",x-18,upper?top-9:bottom,36,9);
@@ -173,12 +176,12 @@ void drawSprint() {
     }
     panel(32,24,416,312);
     text(s.practice?"PRACTICE":s.category?"GALE":"CLASSIC",240,49,gold,2,true);
-    text(s.practice?"UNRANKED":(s.family?"FAMILY   ":"COURSE   ")+s.code(),240,83,cyan,1,true);
+    text(s.practice?"UNRANKED":s.code(),240,80,cyan,2,true);
     if(screen==Screen::ready) {
-        art.draw("pip",211,104,57,45,14);
+        art.draw("pip",211,104,57,45,SDL_GetTicks()/100%8);
         text("FLY BETWEEN THE POSTS",240,166,cream,1,true);
         text(s.practice?"NO SPIKES   /   NO RECORDS":"RED SPIKES COST A HEART",240,188,cream,1,true);
-        if(!s.practice) text("BEST "+std::to_string(sprintBest()),240,216,cyan,1,true);
+        if(!s.practice) text(std::string(s.family?"FAMILY BEST ":"CLASS BEST ")+std::to_string(sprintBest()),240,216,cyan,1,true);
         text("A TO LAUNCH",240,258,gold,2,true);
         text("TAP A TO RISE     B BACK",240,303,cream,1,true);
     } else {

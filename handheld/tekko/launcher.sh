@@ -16,12 +16,17 @@ promote() {
         fi
     fi
 }
-promote
-if [ -x "$home" ] && [ -r "$game" ]; then
+native_ready() {
+    [ -x "$native/bw-campaign" ] && [ -x "$native/menu" ] && [ -s "$native/content/pip.rgba" ]
+}
+if native_ready || { [ -x "$home" ] && [ -r "$game" ]; }; then
     second=/home/player/roms/gba/library-2.gba
-    if [ -x "$native/bw-campaign" ] && [ -x "$native/menu" ] && [ -s "$native/content/pip.rgba" ]; then
+    if native_ready; then
         if [ -s "$second" ]; then "$native/menu" --pair --native; else "$native/menu" --native; fi
-    elif [ -s "$second" ]; then "$home" --pair; else "$home"; fi
+    else
+        promote
+        if [ -s "$second" ]; then "$home" --pair; else "$home"; fi
+    fi
     selection=$?
     case "$selection" in
         15)

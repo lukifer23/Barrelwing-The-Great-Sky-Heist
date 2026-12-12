@@ -150,6 +150,7 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         down(); accept(); accept();
         shot(game,"classes.bmp");
         accept(); accept();
+        int classicScore=0;
         auto fly=[&](int limit) {
             for(int t=0;t<limit && game.activeSprint().hearts;++t) {
                 const auto& s=game.activeSprint();
@@ -171,11 +172,26 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
             check(game.advance({}) && game.activeSprint().tick==paused+1,"Sprint failed to resume");
             key(SDL_SCANCODE_P); down(); accept();
             for(int t=0;t<25;++t) check(game.advance({}),"Report exited");
+            if(!game.activeSprint().family) classicScore=game.activeSprint().score;
             shot(game,game.activeSprint().family?"family-result.bmp":"sprint-result.bmp");
             back();
             check(game.atTitle(),"Report did not return to title");
         };
-        fly(360);
+        fly(430);
+        // Practice uses the same inputs and report but cannot bank a score.
+        accept(); accept(); down(); down(); accept(); accept();
+        check(game.activeSprint().practice,"Practice mode missing");
+        for(int t=0;t<900;++t) {
+            const auto& s=game.activeSprint();
+            Buttons input;
+            input.confirm=s.y>175*Sprint::unit && s.velocity>0;
+            check(game.advance(input),"Practice exited");
+        }
+        check(game.activeSprint().passes>0 && game.activeSprint().hearts==3,"Practice traversal");
+        key(SDL_SCANCODE_P); down(); accept();
+        for(int t=0;t<25;++t) check(game.advance({}),"Practice report");
+        back();
+        check(game.atTitle(),"Practice did not return to title");
         down(); accept(); accept();
         accept();
         check(game.inCode(),"Invalid family code accepted");
@@ -192,6 +208,8 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         shot(game,"ready.bmp");
         accept(); fly(300);
         check(game.shutdown(),"Result write");
+        Journal records(saves);
+        check(classicScore>0 && records.save.profiles[0].sprintBest[0]==classicScore,"Practice changed a ranked score");
     }
     Journal disk(saves);
     const auto& profile=disk.save.profiles[0];
