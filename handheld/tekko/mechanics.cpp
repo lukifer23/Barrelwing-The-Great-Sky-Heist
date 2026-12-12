@@ -1,5 +1,6 @@
 // Run the real campaign simulation on the handheld without opening a window or a save.
 #include "campaign.hpp"
+#include "cloudvine.hpp"
 #include "presentation.hpp"
 #include <algorithm>
 #include <cmath>
@@ -120,6 +121,43 @@ static void hazards() {
     check(stomp.barrels.empty() && stomp.courier.vy<0 && heard(stomp,Campaign::Cue::stomp),"stomp rebound");
     std::puts("Barrel contact, immunity, bounce, dash and stomp passed");
 }
+static void windChannels() {
+    check(std::size(content::channels)==2,"channel count");
+    int moving=0, passed=0;
+    auto traverse=[&](const Channel& zone, float entryY, std::initializer_list<int> taps) {
+        Courier p{zone.left,entryY};
+        int cooldown=0;
+        check(zone.gates.size()==5,"gate count");
+        for(const auto& gate:zone.gates) {
+            const auto open=gate.opening(zone.top,zone.bottom,0);
+            check(!open.blocked({gate.x,open.top+24}) && !open.blocked({gate.x,open.bottom}),
+                "boundary blocked");
+            check(open.blocked({gate.x,open.top+23}) && open.blocked({gate.x,open.bottom+1}),
+                "gate collision missing");
+            if(gate.amplitude) {
+                ++moving;
+                check(std::abs(gate.opening(zone.top,zone.bottom,100).top-open.top)>1,
+                    "moving gate frozen");
+            }
+        }
+        int tick=0;
+        while (p.x<zone.right && ++tick<=500) {
+            const bool tap=std::ranges::find(taps,tick)!=taps.end();
+            const float last=p.x;
+            check(content::motion.step(zone,p,cooldown,tap)==tap,"flap rejected");
+            check(p.y>=zone.top+24 && p.y<=zone.bottom-4,"outside channel");
+            for(const auto& gate:zone.gates) {
+                check(!gate.opening(zone.top,zone.bottom,tick).blocked(p),"flight route hit gate");
+                if(last<gate.x && p.x>=gate.x) ++passed;
+            }
+        }
+        check(p.x>=zone.right && p.y<=260,"flight exit below landing");
+    };
+    traverse(content::channels[0],256,{43,100,119,142,172,188,258,279,289,323,349,362,373});
+    traverse(content::channels[1],288,{35,84,105,123,144,191,208,219,233,246,287,309,321,333,346});
+    check(moving==4 && passed==10,"missing flight coverage");
+    std::puts("Cloudvine two flight channels, 10 gates including 4 moving passed");
+}
 static void presentation() {
     StickVertical axis;
     check(!axis.sample(.51f) && axis.sample(.53f)==1 && axis.sample(.47f)==1 &&
@@ -140,6 +178,7 @@ static void presentation() {
 }
 int main() {
     presentation();
+    windChannels();
     hazards();
     const float tap=height(1),full=height(60);
     std::printf("Ground jump tap %.2f held %.2f\n",tap,full);

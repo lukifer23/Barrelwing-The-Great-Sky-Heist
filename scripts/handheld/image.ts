@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type OverlayOptions } from 'sharp';
 
 export interface PaletteColor { r: number; g: number; b: number }
 export interface QuantizedImage { indices: Uint8Array; palette: PaletteColor[] }
@@ -152,7 +152,7 @@ export async function exportGbaSpriteSheet(
   feetSourceY?: number,
   fit: 'inside' | 'cover' = 'inside',
 ): Promise<SpriteExport & { feetY?: number }> {
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
   let feetY: number | undefined;
   for (let i = 0; i < frames; i++) {
     const cell = await sharp(source).extract({ left: i * sourceFrameWidth, top: 0, width: sourceFrameWidth, height: sourceFrameHeight })
@@ -209,7 +209,7 @@ export async function contactSheet(items: { label: string; source: string; frame
   const columns = 2;
   const rows = Math.ceil(items.length / columns);
   const width = cellW * columns, height = cellH * rows;
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
   for (const [i, item] of items.entries()) {
     let image = sharp(item.source);
     if (item.frame) image = image.extract({ left: item.frame.x, top: item.frame.y, width: item.frame.w, height: item.frame.h });

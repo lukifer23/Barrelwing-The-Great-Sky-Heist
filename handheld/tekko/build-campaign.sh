@@ -4,6 +4,7 @@ cd "$(dirname "$0")/../.."
 sdk=${TEKKO_SDK:?Set TEKKO_SDK to the private ARM SDL2 library directory}
 test -r "$sdk/libSDL2.so"
 npm run export:native
+node --import tsx tests/native-flight.ts
 bash tests/tekko-home.sh
 tools=artifacts/tekko-tools/python
 out=$(mktemp -d artifacts/tekko-native-XXXXXXXX)

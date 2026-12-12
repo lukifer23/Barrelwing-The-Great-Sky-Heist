@@ -1,3 +1,4 @@
+import { flightHeader } from './native-flight';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,7 +16,21 @@ const quoted = (s: string) => JSON.stringify(s);
 const shared = await exportHandheld();
 const { stages } = JSON.parse(await readFile(path.join(shared.outDir, 'data/stages.json'), 'utf8'));
 const { physics } = JSON.parse(await readFile(path.join(shared.outDir, 'data/sprint.json'), 'utf8'));
-const supported = MAIN_LEVELS.slice(0, 2).map(level => stages.find((stage: { recordId: number }) => stage.recordId === level.id));
+const supported = [1, 2].map(id => {
+  const stage = stages.find((entry: { recordId: number }) => entry.recordId === id);
+  if (!stage) throw new Error(`Missing native delivery ${id}`);
+  for (const object of stage.objects as ExportedObject[]) {
+    if ((object.t === 'enemy' && !['slug', 'bee', 'ant', 'hopper', 'plant'].includes(object.kind)) ||
+        (object.t === 'powerup' && !['shield', 'magnet', 'triple', 'nova', 'life', 'priority'].includes(object.kind)) ||
+        (object.t === 'barrelSpawner' && !['standard', 'fast', 'bouncing'].includes(object.variant ?? 'standard')) ||
+        (object.t === 'decor' && object.kind !== 'tree')) {
+      const variant = object.t === 'barrelSpawner' ? object.variant : object.kind;
+      throw new Error(`Native delivery ${id} cannot run ${object.t} ${variant} (object ${object.persistentId})`);
+    }
+    objectRow(stage.tileSize, object);
+  }
+  return stage;
+});
 function objectRow(tile: number, object: ExportedObject) {
   const { x, y } = object.world;
   const prefix = `ObjectKind::${object.t}, ${object.persistentId}u, ${x + tile / 2}, ${y}`;
@@ -38,6 +53,9 @@ function objectRow(tile: number, object: ExportedObject) {
 }
 
 await mkdir(out, { recursive: true });
+const drift = MAIN_LEVELS.find(level => level.id === 3);
+if (!drift) throw new Error('Missing Cloudvine Drift');
+await writeFile(path.join(out, 'cloudvine.hpp'), flightHeader(drift));
 const keyedSprites = ['pip', 'slug', 'bee', 'ant', 'hopper', 'plant', 'acorn'];
 const keyedImages = [
   'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_clouds', 'bg_forest_mid', 'bg_forest_mountains', 'bg_forest_trees',
