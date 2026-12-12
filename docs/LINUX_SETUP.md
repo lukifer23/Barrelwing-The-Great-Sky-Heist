@@ -17,7 +17,7 @@ npm run check
 bash scripts/check-native.sh
 ```
 
-Run the desktop build with `build/native/desktop/barrelwing`. Its optional arguments are the content directory followed by the save directory. The default uses SDL preferences. Never point a verifier at player storage. Use a new child of a real directory. The frontend renders at 480×360 in a letterboxed resizable window. The desktop port covers Acorn Trail and Barrel Bridge only. Cloudvine Drift requires flight and wind support before export.
+Run the desktop build with `build/native/desktop/barrelwing`. Its optional arguments are the content directory followed by the save directory. The default uses SDL preferences. Never point a verifier at player storage. Use a new child of a real directory. The frontend renders at 480×360 in a letterboxed resizable window. The shared simulation supports Acorn Trail, Barrel Bridge and Cloudvine Drift. Rerun `npm run export:native` before compiling to generate cloudvine.hpp and include the new textures.
 
 For GBA, use existing matching SDKs or run these commands once at missing paths.
 

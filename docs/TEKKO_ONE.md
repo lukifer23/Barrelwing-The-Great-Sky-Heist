@@ -1,5 +1,27 @@
 # Tekko One testing
 
+## Cloudvine Drift on goodluckOS, 2026-12-11
+
+Clean ARM build `abc6afa` ran all three stages through SDL2, OpenGL ES 2 and ALSA using scripted actions and an isolated journal on the card. Cloudvine reached its flag on tick 583. After reloading the game it crossed the second channel and finished on tick 1,146 with 4,429 points, 30 acorns, two gems and three lives. The post-run journal contained all three stage records. Fifteen screenshots were recovered and checked by archive hash. The wind channels, report and selection screen were inspected visually.
+
+| Scripted update, draw and present | Measured |
+| --- | ---: |
+| Active samples | 2,703 |
+| Median | 18.062 ms |
+| p95 | 18.225 ms |
+| p99 | 19.045 ms |
+| Maximum | 19.558 ms |
+| Peak resident memory | 21,748 KiB |
+
+These samples exclude input polling, captures and transitions. They do not measure physical button latency. The separate ARM simulation used a different entry time to collect all three gems on one run, finishing with 5,186 points, 32 acorns and three lives. It also checked pit defeat and Continue, non-damaging gate contact, nine powerup placements, six ladders and 216,000 accelerated ground ticks.
+
+The native profile directory was absent at installation. The old executable and manifest were retained on and off the card. Four new textures were added. The new manifest passed on the device and the six changed files matched USB readback. A launched Campaign and B exited from its title using USB events. Home, firmware and cartridges were unchanged. No cold boot or human acceptance is implied.
+
+* Full bundle SHA-256 `7fa64708404bf6de2b36906867e5c079aa140a8d5756445ac67c6a1365b7dd77`
+* Installed executable SHA-256 `cc14c0903d69228eb6e9f06ce872a3d0afb9a18770e6d454572ce1b0b1b46594`
+
+Earlier sections describe previous builds.
+
 ## Route guidance and combat, 2026-12-11
 
 Native b6e0a0d adds door and ladder directions, gem counts, route progress, shield and pickup messages, directional barrel warnings, foliage behind platforms and an ascending backdrop. Direct tests first failed on grounded knockback and overdue barrel bounces. The corrected mechanics passed on ARM. The scripted application cleared Acorn Trail with 6,336 points and Barrel Bridge with 3,835 points, one gem and six ladders. The isolated journal reloaded. Across 1,557 scripted updates including drawing and presentation, median was 18.061 ms, p95 18.276 ms, p99 18.982 ms and maximum 19.141 ms. Peak memory was 21,356 KiB.

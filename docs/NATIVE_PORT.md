@@ -4,7 +4,11 @@ The active goodluckOS installation runs Campaign as a Linux application. Sky Spr
 
 ## Play
 
-Choose Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. To play Sky Sprint press Down once from the initial home selection.
+Choose Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge, then Cloudvine Drift. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. To play Sky Sprint press Down once from the initial home selection.
+
+### Cloudvine Drift
+
+Choose Next Delivery after Barrel Bridge, or choose Cloudvine Drift from an unlocked profile with no active run. Run right and jump onto the raised bank. In the blue channels Pip flies forward automatically. Tap A to rise and let go to descend. Aim for the white chevrons. Gold trim marks moving openings. If Pip meets a post, forward movement pauses until the body fits through the opening. Posts cost no hearts. Birds, the wisp and its shots can hurt Pip. B dashes through enemies. Red wind crystals give brief protection and restore flap charges. Swift increases ground speed. Touch the flag between channels and reach the door after the second channel.
 
 ## Implementation
 
@@ -23,7 +27,7 @@ npm ci
 bash handheld/tekko/build-campaign.sh
 ~~~
 
-The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders both stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
+The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders three stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
 
 ## Checking live cadence
 
@@ -37,7 +41,7 @@ A ground dash jump keeps both air flaps. After a clear or defeat, allow 24 ticks
 
 ## Installation and recovery
 
-The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN2 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
+The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN3 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
 
 1. Back up the active wrapper, home, configuration, native bundle and any saves privately. Stop if their identities differ from the expected installation. Keep a verified recovery copy off the card.
 2. Transfer a freshly verified package over MTP. Compare SHA-256 on the device. Extract into a new staging directory on the same volume with tar --no-same-owner -xzf. This HOME uses FAT. Verify every member with sha256sum -c SHA256SUMS, check the shell syntax and confirm both executables have execute access.
@@ -47,10 +51,10 @@ The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home 
 
 ## What is still missing
 
-The native preview has two stages and Pip. Remaining work includes Cloudvine Drift and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue, Trials and Brawl. The first two scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.
+The native preview has three stages and Pip. Remaining work includes Postroot Crossing and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue, Trials and Brawl. The first three scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.
 
 ## Standalone flight and stress checks
 
 Run `bash handheld/tekko/check-mechanics.sh` with the same Node and Zig setup as the campaign build. It exports authored content, tests malformed flight data and prints a fresh directory and ARM checksums. The mechanics executable uses no window or save. The host equivalent is compiled by build-campaign.sh.
 
-Cloudvine geometry comes from the authored level and the flight constants in game config. Fixed input sequences begin at each channel entrance with local tick zero. They test opening boundaries, movement and successful passage with space to land. They exclude terrain transitions, enemy interaction and the in-game clock phase on arrival. The campaign exporter rejects unsupported enemy, powerup, barrel and decoration variants for playable deliveries.
+Cloudvine geometry comes from the authored level and the flight constants in game config. Fixed input sequences begin at each channel entrance with local tick zero. They test opening boundaries, movement and successful passage with space to land. The separate full-route test starts on the ground and reaches the door with all three gems. The application verifier also reloads the central checkpoint and checks the third score after shutdown. See [save migration](SAVES.md). The campaign exporter rejects unsupported enemy, powerup, barrel and decoration variants for playable deliveries.

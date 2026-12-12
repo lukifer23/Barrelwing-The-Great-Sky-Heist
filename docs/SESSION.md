@@ -1,5 +1,13 @@
 # Development handoff
 
+## 2026-12-11 Three playable native deliveries
+
+Installed `abc6afa` with Cloudvine Drift on the connected Tekko. [Device results](TEKKO_ONE.md), [controls and build](NATIVE_PORT.md), [BWN3 migration](SAVES.md) and [parity](FEATURE_PARITY.md) describe the current state. The test-only follow-up adds a three-gem route and Continue without changing the installed application.
+
+Local ignored evidence includes `artifacts/tekko-native-K9nLdHgU` (build record, package, captured screens), `artifacts/linux/fresh-port7`, `artifacts/linux/drift-pcnzbwZH` (portable, SDL3 frontend, sanitizer and exporter checks) and `artifacts/tekko-mechanics-0bydm9kP` (ARM simulation). The four exporter tests and host ASan/UBSan checks passed.
+
+Next test live Cloudvine gate recovery with the physical A button, the wisp warning, save and exit, a cold boot and profile resume. The earlier intermittent restart remains unexplained. Next delivery is Postroot Crossing, persistent ID 19. Use authored order, keep IDs stable and add tests before enabling it. Earlier status entries are historical.
+
 ## 2026-12-11 Native route and combat update
 
 Installed clean b6e0a0d from artifacts/tekko-native-C6TBWTZs. The previous candidate had visible layer seams. Reviewed and corrected before deployment. See [physical tests](TEKKO_ONE.md). The host logs are under artifacts/linux/fresh-port6, wind-TdjUdE7e and soak-igAV4F9K. The ARM simulation binary is under artifacts/tekko-mechanics-M19lyJmZ. Flight work after the installed revision is separate from the two-stage menu.
