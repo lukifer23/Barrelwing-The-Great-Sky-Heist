@@ -25,6 +25,12 @@ bash handheld/tekko/build-campaign.sh
 
 The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders both stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
 
+## Checking live cadence
+
+Run `bw-campaign CONTENT NEW_OUTPUT --pace` under the same launcher and user as Campaign. It reserves a new directory and saves only beneath it. This bounded Acorn Trail route uses scripted actions in the live loop, including SDL event polling, fixed updates, audio, volume polling, presentation and sleep. It stops at the first checkpoint. The host build runs it with dummy drivers as a functional check. Use the panel for timing.
+
+The PACE line counts updates, intervals between returns from presentation, frames with multiple updates and backlog resets. Times are in microseconds. Controller-to-pixel delay and scanout require separate measurements. The camera and courier interpolate horizontal movement and vertical climbing between samples. This can put the rendered position up to one simulation tick behind physics. Jumps, collisions and saves still use current simulation state.
+
 ## Native input and save regression checks
 
 A ground dash jump keeps both air flaps. After a clear or defeat, allow 24 ticks and release jump before confirming a choice. Holding a direction alone should not prevent confirmation. During 3,600 idle ticks the host test now observes zero periodic save requests, down from 24. Progress changes can still request a periodic save. Checkpoint, pause and exit paths retain their explicit persistence checks. These counts measure requests in software, not physical flash writes.

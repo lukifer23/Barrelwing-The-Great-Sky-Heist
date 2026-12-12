@@ -2,6 +2,12 @@
 
 See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branch. Earlier branch instructions below are historical.
 
+## 2026-12-11 Native pacing and movement
+
+Installed f9bea81. See [physical results](TEKKO_ONE.md). Build output and captures are under `artifacts/tekko-native-4HdlPoZr`, host log in `artifacts/linux/fresh-port4`. An earlier build stopped when a new ladder regression failed. The clean rebuild passed after correcting both ladder grip and the missing landing. Player saves were excluded.
+
+Next check physical stick navigation and D-pad transitions, camera feel, a diagonal exit from the second ladder, cold boot persistence and repeated exits. Review contrast in bridge.bmp where the courier blends with foreground foliage. Longer live runs and the earlier reported restart remain open.
+
 ## 2026-12-11 Native campaign update
 
 Clean source 0a34ac6 is installed and verified. Host logs are under `artifacts/linux/reliability-9BW73n0k`. The ARM bundle, build record and ten hardware captures are in `artifacts/tekko-native-eathbnwT`. See [device results](TEKKO_ONE.md). Host checks reproduced unnecessary idle writes and a missing flap before the fixes. SDL3 verification and both scripted Tekko clears passed afterward.

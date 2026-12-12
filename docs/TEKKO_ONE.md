@@ -1,5 +1,13 @@
 # Tekko One testing
 
+## Native cadence and ladder update, 2026-12-11
+
+Clean source `f9bea81` ran the [live-loop checkpoint test](NATIVE_PORT.md) on the panel. Across 398 simulation ticks and 365 presentation intervals, 32 frames included multiple ticks and no backlog reset occurred. Median 18.137 ms, p95 18.340 ms, p99 19.066 ms and maximum 19.217 ms. The host dummy driver had zero multi-update frames. The difference explains why testing the camera on the host alone missed this cadence. A synthetic 551-frame constant-speed check at 55.131 Hz covers the interpolated coordinates. Actual perceived smoothness and button latency need human tests.
+
+The ARM mechanics check measured 30.65 logical pixels for a tapped jump and 85.13 held. Seven powerup placements and six ladder routes passed, including diagonal release at each base. Before the fix Down could pin the courier in place. Releasing the grip exposed missing ground at the second ladder. The native exporter extends the bank from x=224 to 304 at y=704. The 48-pixel chute remains open.
+
+A separate two-stage scripted run used temporary journals, reloaded the checkpoint and finished Acorn Trail with 6,336 points and Barrel Bridge with 3,835 points, all six climbs and three lives. Peak RSS was 21,404 KiB. Ten captures were retrieved. The previous executable and manifest were retained on and off the card. Only these two installed files changed and USB readback matched. Bundle SHA-256 `f93171095389ef36112cd138ad8fd28d6986c32893954dac54729163c32c2926`, executable `ab5a5833a69439d298315319c4d043cfb75078b82e120ea68d7b817446d2436b`.
+
 ## Native update on goodluckOS, 2026-12-11
 
 Source `0a34ac6` passed a scripted ARM run from temporary storage on the Tekko with an isolated card journal. Acorn Trail reopened the checkpoint and finished with 39 acorns and 6,336 points. Barrel Bridge climbed six ladders, reached 32 active barrels and finished with 20 acorns and 3,772 points. Results survived reload. The executable and manifest were the only changed installed files. Both were backed up on and off the card, checked against the prior build, replaced while idle, verified on-device and read back over USB. USB A opened Campaign and B returned from the title to home. Human control feel, cold boot and sustained stability remain open.
