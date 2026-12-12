@@ -91,7 +91,7 @@ void Campaign::step(Input input) {
     if (climb(input)) {
         interact(input, lastY);
         rollBarrels(input);
-        if (progress.ticks % 150 == 0) needsSave = true;
+        if (progressChanged && progress.ticks % 150 == 0) needsSave = true;
         return;
     }
     if (input.vertical > 0.55f && courier.grounded) dropTime = ticks(160);
@@ -112,7 +112,8 @@ void Campaign::step(Input input) {
         courier.vx = toward(courier.vx, horizontal * content::runSpeed, rate * dt);
     }
 
-    if (jumpBuffer && coyote && !dashTime) {
+    // A dash changes horizontal speed, not eligibility for a ground jump.
+    if (jumpBuffer && coyote) {
         // Four percent more launch speed gives a held jump about six extra pixels.
         courier.vy = content::jumpVelocity * 1.04f;
         coyote = jumpBuffer = 0;
@@ -130,7 +131,7 @@ void Campaign::step(Input input) {
     if (courier.y > stage.height + 60) { loseLife(); return; }
     interact(input, lastY);
     rollBarrels(input);
-    if (progress.ticks % 150 == 0) needsSave = true;
+    if (progressChanged && progress.ticks % 150 == 0) needsSave = true;
 }
 
 bool Campaign::climb(Input input) {
@@ -211,6 +212,7 @@ void Campaign::move() {
 void Campaign::defeat(Entity& entity) {
     if (entity.removed) return;
     entity.removed = true;
+    progressChanged = true;
     progress.defeated.push_back(entity.object.id);
     progress.score += 110;
     cues.push_back(Cue::stomp);
@@ -265,6 +267,7 @@ void Campaign::interact(Input input, float lastY) {
         } else if ((object.kind == ObjectKind::coin || object.kind == ObjectKind::gem || object.kind == ObjectKind::powerup)
                    && near(courier, entity.x, entity.y, 7, 8)) {
             entity.removed = true;
+            progressChanged = true;
             progress.collected.push_back(object.id);
             if (object.kind == ObjectKind::coin) {
                 ++progress.coins;
@@ -346,6 +349,7 @@ void Campaign::hurt(float x) {
     invulnerability = ticks(content::hurtIFramesMs);
     cues.push_back(Cue::hurt);
     if (shield) { shield = false; return; }
+    progressChanged = true;
     if (--progress.hearts == 0) { loseLife(); return; }
     if (ladder) { ladder = nullptr; waitForLadderRelease = true; }
     courier.vx = std::copysign(content::knockbackX, courier.x - x);

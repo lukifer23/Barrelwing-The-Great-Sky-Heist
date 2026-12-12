@@ -67,7 +67,7 @@ public:
     void continueDelivery();
     std::string_view hint(bool gamepad) const;
     bool saveRequested() const { return needsSave; }
-    void acknowledgeSave() { needsSave = false; }
+    void acknowledgeSave() { needsSave = false; progressChanged = false; }
     bool dashing() const { return dashTime > 0; }
     bool dashReady() const { return dashCooldown == 0; }
     bool protectedNow() const { return invulnerability > 0; }
@@ -101,6 +101,7 @@ private:
     int hintTimer = 0;
     const Object* activeHint = nullptr;
     const Object* ladder = nullptr;
+    bool progressChanged = false;
     bool shield = false, needsSave = false, waitForLadderRelease = false;
 };
 

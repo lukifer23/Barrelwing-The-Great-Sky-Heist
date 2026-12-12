@@ -86,6 +86,18 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         if (!game.active().progress.checkpoint) throw std::runtime_error("Checkpoint did not reload");
         shot(game,"resume.bmp");
         traverse(game,false);
+        for (int i=0;i<30;++i) {
+            Buttons held;
+            held.confirm=(i%3==0);
+            held.jumpHeld=true;
+            held.move=1;
+            check(game.advance(held),"Result input exited");
+            if(game.active().stage.id!=1 || game.active().status!=Campaign::Status::cleared)
+                throw std::runtime_error("Jump skipped the report");
+        }
+        Buttons moving;
+        moving.move=1;
+        check(game.advance(moving),"Release on report");
         shot(game,"clear.bmp");
         press(game,SDL_SCANCODE_RETURN);
         if (game.active().stage.id!=2) throw std::runtime_error("Expected Barrel Bridge");
@@ -94,6 +106,7 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
             run(game,keys);
             if (++tick==511) shot(game,"bridge.bmp");
         });
+        for (int i=0;i<24;++i) check(game.advance({}),"Finish report");
         shot(game,"finish.bmp");
         check(game.shutdown(),"Result write");
     }

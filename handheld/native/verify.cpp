@@ -89,6 +89,32 @@ int main(int argc, char** argv) {
                 expect(store.save.revision == 0, "invalid checksummed profile loaded");
             }
         }
+        {
+            Campaign idle;
+            for(int i=0;i<3600;++i) {
+                idle.step({});
+                expect(!idle.saveRequested(), "idle ticks requested a card write");
+            }
+            expect(idle.progress.ticks==3600, "idle test stopped advancing");
+            for(int i=0;i<35;++i) idle.step({1});
+            expect(!idle.progress.collected.empty(), "pickup test missed all objects");
+            for(int i=0;i<150 && !idle.saveRequested();++i) idle.step({});
+            expect(idle.saveRequested(), "pickup never requested a save");
+            idle.acknowledgeSave();
+            for(int i=0;i<450;++i) {
+                idle.step({});
+                expect(!idle.saveRequested(), "clean progress kept requesting saves");
+            }
+        }
+        {
+            Campaign ground;
+            ground.step({});
+            ground.step({1,true,true,true});
+            expect(ground.dashing() && ground.courier.vy < -300 && ground.courier.flaps==2,
+                   "ground dash jump consumed an air flap");
+            ground.step({1,true,true});
+            expect(ground.courier.flaps==1, "air flap unavailable after a dash jump");
+        }
         Campaign fromStart;
         Pilot agent;
         bool jumped = false, dashed = false, flapped = false, damage = false;

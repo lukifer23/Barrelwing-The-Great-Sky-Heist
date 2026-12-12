@@ -284,10 +284,11 @@ class Game {
     int choice = 0;
     bool recovering = false, exiting = false;
     int recoveryChoice = 0;
+    int resultDelay = 0;
 
     bool finish(bool quit) {
         if (screen == Screen::play) pause();
-        else if (screen == Screen::pause) persist();
+        // Pause already queued this snapshot. Only retry failed writes here.
         else if (journal.failed()) journal.enqueue();
         exiting = quit;
         recovering = !journal.flush();
@@ -301,7 +302,11 @@ class Game {
     }
 
     Profile& profile() { return journal.save.profiles[journal.save.selected]; }
-    void open(Screen target, int focus = 0) { screen = target; choice = focus; }
+    void open(Screen target, int focus = 0) {
+        screen = target;
+        choice = focus;
+        resultDelay = (target == Screen::results || target == Screen::defeat) ? 24 : 0;
+    }
     void select(Buttons k, int count) { choice = (choice + int(k.down) - int(k.up) + count) % count; }
     void begin(const Snapshot& saved) { campaign.emplace(saved); persist(); audio.track("forest"); open(Screen::play); }
     void pause() { persist(); open(Screen::pause); }
@@ -497,6 +502,14 @@ public:
             return true;
         }
         if (keys.mute) audio.toggleMute();
+        // Ignore repeated jumps and dashes on arrival. Direction alone must
+        // never prevent a player from dismissing the result.
+        if (resultDelay) {
+            if (resultDelay > 1 || !(keys.confirm || keys.jumpHeld || keys.back || keys.pause))
+                --resultDelay;
+            audio.update();
+            return true;
+        }
         switch (screen) {
         case Screen::title:
             select(keys, 2);
@@ -632,7 +645,8 @@ public:
             text(cleared ? "DELIVERY COMPLETE" : "OUT OF LIVES", 240, 76, cream, 2, true);
             text("SCORE " + std::to_string(campaign->progress.score), 240, 115, gold, 2, true);
             text("ACORNS " + std::to_string(campaign->progress.coins), 240, 144, cyan, 1, true);
-            if (cleared && campaign->stage.id == content::stages[0].id) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
+            if (resultDelay) text(resultDelay == 1 ? "RELEASE BUTTONS" : "DELIVERY REPORT", 240, 199, cyan, 1, true);
+            else if (cleared && campaign->stage.id == content::stages[0].id) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
             else menu(173, {cleared ? "REPLAY" : "CONTINUE", "RETURN"});
             break;
         }
