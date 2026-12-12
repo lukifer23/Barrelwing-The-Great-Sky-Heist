@@ -1,5 +1,14 @@
 # Project audit and improvement record
 
+## December 11, 2026 · Remaining gaps on d227889
+
+* **Exit and recovery.** The reboot during an earlier exit remains unexplained. Separate a ROM hang, an emulator exit and a supervisor or kernel restart with timestamps and logs. Test normal exit immediately after a clear and reload after full shutdown. Include the final Results guard in physical acceptance.
+* **Orchard credit.** Reproduced on the host using the cartridge simulation from a fresh Orchard start. Run right 54 ticks, idle 8, hold A 26 ticks with jump edges at ticks 0 and 21, then press Up for one tick. At x 119, feet move from y 73 to the ladder top at y 72. The climb count increases. The emulator pilot counts distinct grips. Decide whether reaching the top by flap is a valid shortcut before requiring a minimum climbing distance.
+* **Controls and cues.** Ready consumes a direction edge before a simultaneous confirmation. Holding Right through Results blocks confirmation until neutral without explaining why. Check this with physical buttons. Review ladder, pickup, dash and hazard feedback separately. The current ladder animation uses the idle frame range and several unrelated events share sound effects.
+* **Coverage.** Practice exercises flight. There is no safe platform drill, profile selection, mid-route resume or complete campaign in this cartridge. Validate route discovery without telling a new player which buttons to press. Record mistakes and recovery time, including backtracking across moving lifts.
+* **Performance.** The reported peak CPU ticks and missed frames in the JSON summary are sampled in the Gale session. They are not a device-wide or whole-suite performance profile. Measure displayed frames, button-to-screen latency, audio underruns and memory during sustained physical play before changing panel or emulator settings.
+* **Native work.** The on-device home and headless campaign checks do not establish a playable native campaign. Next integrate one complete stage with controller input, display, audio, save, relaunch and exit using the existing portable simulation.
+
 ## December 11, 2026 · Tekko cartridge review
 
 Reviewed the three platform deliveries, Classic, Gale, Practice, code entry, score journals and transitions on the handheld branch. The separate desktop campaign is outside this review.
