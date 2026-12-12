@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <mutex>
+#include <map>
 #include <optional>
 #include <thread>
 
@@ -17,6 +18,18 @@ struct Profile {
     bool bridgeUnlocked = false;
     int bridgeBest = 0;
     std::optional<Snapshot> run;
+    std::map<int,int> records;
+    int best(int id) const {
+        if(id==1) return bestScore;
+        if(id==2) return bridgeBest;
+        const auto found=records.find(id);
+        return found==records.end()?0:found->second;
+    }
+    void complete(int id,int score) {
+        if(id==1) bridgeUnlocked=true;
+        auto& value=id==1 ? bestScore : id==2 ? bridgeBest : records[id];
+        if(score>value) value=score;
+    }
 };
 
 struct Save {

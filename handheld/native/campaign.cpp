@@ -1,5 +1,6 @@
 #include "campaign.hpp"
 #include "acorn_trail.hpp"
+#include "cloudvine.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +47,10 @@ Campaign::Campaign(const Snapshot& saved) : stage(stageById(saved.stageId)), pro
 
 void Campaign::respawn() {
     courier = {};
+    wind=nullptr;
+    swift=flapWait=0;
+    blocked=false;
+    sparks.clear();
     courier.x = stage.spawnX;
     courier.y = stage.spawnY;
     for (const auto& entity : entities) {
@@ -66,6 +71,7 @@ void Campaign::respawn() {
     activeHint = nullptr;
     hintTimer = 0;
     for (auto& entity : entities) {
+        entity.hits=0;
         entity.x = entity.object.x;
         entity.y = entity.object.y;
         entity.timer = entity.object.kind == ObjectKind::barrelSpawner ? ticks(900) : 0;
@@ -78,9 +84,10 @@ void Campaign::step(Input input) {
     if (status != Status::playing) return;
     ++progress.ticks;
     for (auto* timer : {&coyote, &jumpBuffer, &dashBuffer, &flapCooldown, &dashCooldown, &dashTime,
-                       &invulnerability, &priority, &triple, &magnet, &comboTimer, &hintTimer, &dropTime}) {
+                       &invulnerability, &priority, &triple, &magnet, &comboTimer, &hintTimer, &dropTime, &swift}) {
         if (*timer > 0) --*timer;
     }
+    if (wind) { fly(input); return; }
     if (courier.grounded) {
         coyote = ticks(content::coyoteMs);
         courier.flaps = static_cast<int>(content::maxFlaps) + (triple > 0);
@@ -109,7 +116,7 @@ void Campaign::step(Input input) {
     else {
         const float rate = horizontal ? (courier.grounded ? content::groundAccel : content::airAccel)
                                       : (courier.grounded ? content::groundDecel : content::airDrag);
-        courier.vx = toward(courier.vx, horizontal * content::runSpeed, rate * dt);
+        courier.vx = toward(courier.vx, horizontal * content::runSpeed * (swift ? 1.35f : 1.f), rate * dt);
     }
 
     // A dash changes horizontal speed, not eligibility for a ground jump.
@@ -127,11 +134,61 @@ void Campaign::step(Input input) {
     }
     const float cut = !input.jumpHeld && courier.vy < 0 ? content::jumpCutGravity : 0;
     courier.vy = std::min(content::maxFall, courier.vy + (content::gravity + cut) * dt);
+    const float beforeX=courier.x;
     move();
+    if(stage.id==3) for(const auto& zone:content::channels) {
+        if(beforeX>=zone.right && courier.x<zone.right) courier.x=zone.right;
+        if(beforeX<zone.left && courier.x>=zone.left) {
+            wind=&zone;
+            courier.y=std::clamp(courier.y,zone.top+24,zone.bottom-4);
+            courier.vy=0;
+            courier.grounded=false;
+            coyote=jumpBuffer=dashBuffer=dashTime=flapWait=0;
+            cues.push_back(Cue::magic);
+        }
+    }
     if (courier.y > stage.height + 60) { loseLife(); return; }
     interact(input, lastY);
     rollBarrels(input);
     if (progressChanged && progress.ticks % 150 == 0) needsSave = true;
+}
+
+void Campaign::fly(Input input) {
+    const float lastY=courier.y;
+    if(input.dash && !dashCooldown) {
+        dashTime=ticks(content::dashMs);
+        dashCooldown=ticks(content::dashCooldownMs);
+        cues.push_back(Cue::dash);
+    }
+    if(content::motion.step(*wind,courier,flapWait,input.jump)) cues.push_back(Cue::flap);
+    bool stopped=false;
+    for(const auto& gate:wind->gates) {
+        const auto gap=gate.opening(wind->top,wind->bottom,progress.ticks);
+        if(!gap.blocked(courier)) continue;
+        if(courier.x-content::motion.speed*dt<=gap.x-18+.01f) {
+            courier.x=gap.x-18;
+            courier.vx=0;
+            if(!blocked) cues.push_back(Cue::crack);
+            stopped=true;
+        } else {
+            // Stay in the opening as it moves around the courier.
+            courier.y=std::clamp(courier.y,gap.top+24,gap.bottom);
+            courier.vy=0;
+        }
+    }
+    blocked=stopped;
+    if(courier.x>=wind->right) {
+        courier.x=wind->right;
+        for(const auto& t:stage.terrain) if(!t.plank && !t.decorative && t.x==wind->right && courier.y>=t.y) {
+            courier.y=t.y;
+            courier.vy=0;
+            courier.grounded=true;
+        }
+        wind=nullptr;
+        courier.flaps=int(content::maxFlaps)+(triple>0);
+    }
+    interact(input,lastY);
+    if(progressChanged && progress.ticks%150==0) needsSave=true;
 }
 
 bool Campaign::climb(Input input) {
@@ -221,6 +278,17 @@ void Campaign::defeat(Entity& entity) {
 }
 
 void Campaign::interact(Input input, float lastY) {
+    for(auto& spark:sparks) {
+        spark.x+=spark.vx*dt;
+        spark.y+=spark.vy*dt;
+        if(++spark.age<180 && !dashTime && near(courier,spark.x,spark.y,4,4)) {
+            spark.age=180;
+            const int lives=progress.lives;
+            hurt(spark.x);
+            if(lives!=progress.lives) return;
+        }
+    }
+    std::erase_if(sparks,[](const Spark& s){return s.age>=180;});
     for (auto& entity : entities) {
         if (entity.removed) continue;
         const auto& object = entity.object;
@@ -231,13 +299,40 @@ void Campaign::interact(Input input, float lastY) {
         if (object.kind == ObjectKind::enemy) {
             const auto age = progress.ticks * dt;
             const auto phase = age * 2.4f + static_cast<float>(object.id % 13);
-            entity.x = object.x + std::sin(age * 0.9f) * object.parameter;
-            entity.y = object.y;
+            const bool wisp=object.name=="wisp";
+            if(object.name=="bird") {
+                const float dx=courier.x-entity.x, dy=courier.y-entity.y;
+                if(std::hypot(dx,dy)<150 && std::abs(dy)<70) {
+                    entity.x+=std::copysign(54.f*dt,dx);
+                    entity.y+=std::clamp(dy,-40.f,40.f)*2.1f*dt;
+                } else {
+                    entity.x=toward(entity.x,object.x+std::sin(age*.9f)*object.parameter,1);
+                    entity.y=toward(entity.y,object.y+std::sin(phase)*15,1);
+                }
+            } else if(wisp) {
+                entity.x=object.x+std::sin(age*.7f)*22;
+                entity.y=object.y+std::cos(age*1.1f)*16;
+                const float dx=courier.x-entity.x, dy=courier.y-12-(entity.y-20);
+                const float distance=std::hypot(dx,dy);
+                if(entity.timer>0 && --entity.timer==0) {
+                    const float scale=115/std::max(1.f,distance);
+                    sparks.push_back({entity.x,entity.y-20,dx*scale,dy*scale,0});
+                    entity.timer=-114;
+                } else if(entity.timer<0) ++entity.timer;
+                else if(!entity.timer && distance<280) entity.timer=ticks(420);
+            } else {
+                entity.x = object.x + std::sin(age * 0.9f) * object.parameter;
+                entity.y = object.y;
+            }
             if (object.name == "bee") entity.y += std::sin(phase) * object.secondary;
             if (object.name == "hopper") entity.y -= 26 * std::max(0.0f, std::sin(phase));
-            if (near(courier, entity.x, entity.y - 8, 11, 9)) {
-                if (dashTime) defeat(entity);
-                else if (object.name != "plant" && courier.vy >= 0 && lastY <= entity.y - 11) {
+            if (!dashTime && entity.hits<0) entity.hits=1;
+            if (near(courier, entity.x, entity.y - (wisp?20:8), wisp?13:11, wisp?13:9)) {
+                if (dashTime) {
+                    if(!wisp || entity.hits==1) defeat(entity);
+                    else if(!entity.hits) { entity.hits=-1; entity.timer=-102; cues.push_back(Cue::stomp); }
+                }
+                else if (!wisp && object.name != "plant" && courier.vy >= 0 && lastY <= entity.y - 11) {
                     defeat(entity);
                     courier.vy = input.jumpHeld ? -298.0f : -205.0f;
                     courier.flaps = static_cast<int>(content::maxFlaps);
@@ -266,7 +361,7 @@ void Campaign::interact(Input input, float lastY) {
             needsSave = true;
             cues.push_back(Cue::life);
             return;
-        } else if ((object.kind == ObjectKind::coin || object.kind == ObjectKind::gem || object.kind == ObjectKind::powerup)
+        } else if ((object.kind == ObjectKind::coin || object.kind == ObjectKind::gem || object.kind == ObjectKind::windCrystal || object.kind == ObjectKind::powerup)
                    && near(courier, entity.x, entity.y, 7, 8)) {
             entity.removed = true;
             progressChanged = true;
@@ -282,12 +377,17 @@ void Campaign::interact(Input input, float lastY) {
                     progress.hearts = 3;
                     cues.push_back(Cue::life);
                 }
+            } else if (object.kind == ObjectKind::windCrystal) {
+                courier.flaps=int(content::maxFlaps)+(triple>0);
+                invulnerability=std::max(invulnerability,ticks(900));
+                cues.push_back(Cue::magic);
             } else if (object.kind == ObjectKind::gem) {
                 progress.score += 300;
                 cues.push_back(Cue::gem);
             } else {
                 cues.push_back(Cue::magic);
                 if (object.name == "shield") shield = true;
+                else if (object.name == "swift") swift=ticks(object.parameter);
                 else if (object.name == "priority") priority = ticks(object.parameter);
                 else if (object.name == "triple") { triple = ticks(object.parameter); courier.flaps = 3; }
                 else if (object.name == "magnet") magnet = ticks(object.parameter);

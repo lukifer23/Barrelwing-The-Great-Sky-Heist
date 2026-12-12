@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
         {
             const auto future = directory / "future";
             std::filesystem::create_directory(future);
-            std::ofstream(future / "delivery-0.save") << "BWN3 123";
+            std::ofstream(future / "delivery-0.save") << "BWN99 123";
             Journal protectedJournal(future);
             protectedJournal.enqueue();
             expect(!protectedJournal.flush(), "future format was overwritten");
@@ -81,6 +81,11 @@ int main(int argc, char** argv) {
                 expect(store.save.profiles[0].bridgeUnlocked && store.save.profiles[0].run &&
                     store.save.profiles[0].run->ticks == 15, "BWN1 migration failed");
             }
+            fixture("BWN2","1 0 450 0 1 888 0 0 0 0 0 0 0 0");
+            {
+                Journal old(dir);
+                expect(old.save.profiles[0].best(2)==888,"BWN2 migration lost Bridge");
+            }
             for (const std::string run : {"999 0 3 3 0 0 0 0 0 0", "1 8 3 3 0 0 0 0 0 0",
                      "1 0 3 4 0 0 0 0 0 0", "1 0 3 3 0 0 0 0 1 777 0", "1 0 3 3 0 0 0 0 0 1 777",
                      "1 0 3 3 0 0 0 0 0 0 0"}) {
@@ -88,6 +93,36 @@ int main(int argc, char** argv) {
                 Journal store(dir);
                 expect(store.save.revision == 0, "invalid checksummed profile loaded");
             }
+        }
+        {
+            const auto wind=directory/"drift";
+            {
+                Journal saves(wind);
+                Campaign game(Snapshot{.stageId=3});
+                pilotDrift(game,[&](Input in){ game.step(in); },true);
+                for(auto& profile:saves.save.profiles) {
+                    profile.complete(1,100);
+                    profile.complete(2,200);
+                    profile.run=game.progress;
+                }
+                saves.enqueue();
+                expect(saves.flush(),"Cloudvine journal write");
+            }
+            {
+                Journal saves(wind);
+                for(auto& profile:saves.save.profiles) {
+                    expect(profile.run && profile.run->stageId==3 && profile.run->checkpoint,"Cloudvine checkpoint read");
+                    Campaign game(*profile.run);
+                    pilotDrift(game,[&](Input in){ game.step(in); });
+                    profile.complete(3,game.progress.score);
+                    profile.run.reset();
+                }
+                saves.enqueue();
+                expect(saves.flush(),"Cloudvine record write");
+            }
+            Journal check(wind);
+            for(auto& profile:check.save.profiles)
+                expect(profile.best(3)>0 && !profile.run && profile.best(2)==200,"Cloudvine record read");
         }
         {
             Campaign idle;

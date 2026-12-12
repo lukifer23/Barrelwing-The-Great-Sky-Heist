@@ -31,6 +31,9 @@ std::string encode(const Save& save) {
     data << save.revision << ' ' << save.selected << '\n';
     for (const auto& profile : save.profiles) {
         data << profile.bestScore << ' ' << profile.run.has_value() << ' ' << profile.bridgeUnlocked << ' ' << profile.bridgeBest << '\n';
+        data << profile.records.size();
+        for(const auto& [id,score]:profile.records) data << ' ' << id << ' ' << score;
+        data << '\n';
         if (!profile.run) continue;
         const auto& r = *profile.run;
         data << r.stageId << ' ' << r.checkpoint << ' ' << r.lives << ' ' << r.hearts << ' ' << r.coins << ' '
@@ -42,7 +45,7 @@ std::string encode(const Save& save) {
         }
     }
     const std::string contents = data.str();
-    return "BWN2 " + std::to_string(digest(contents)) + '\n' + contents;
+    return "BWN3 " + std::to_string(digest(contents)) + '\n' + contents;
 }
 
 std::optional<Save> read(const std::filesystem::path& path) {
@@ -52,7 +55,7 @@ std::optional<Save> read(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     std::string magic;
     std::uint32_t expected;
-    if (!(file >> magic >> expected) || (magic != "BWN1" && magic != "BWN2") || file.get() != '\n') return std::nullopt;
+    if (!(file >> magic >> expected) || (magic != "BWN1" && magic != "BWN2" && magic != "BWN3") || file.get() != '\n') return std::nullopt;
     const bool legacy = magic == "BWN1";
     const std::string contents((std::istreambuf_iterator<char>(file)), {});
     if (digest(contents) != expected) return std::nullopt;
@@ -65,11 +68,22 @@ std::optional<Save> read(const std::filesystem::path& path) {
         if (!(data >> profile.bestScore >> hasRun) || profile.bestScore < 0 || profile.bestScore > 1000000000) return std::nullopt;
         if (!legacy && (!(data >> profile.bridgeUnlocked >> profile.bridgeBest) || profile.bridgeBest < 0 || profile.bridgeBest > 1000000000)) return std::nullopt;
         if (legacy) profile.bridgeUnlocked = profile.bestScore > 0;
+        if(magic=="BWN3") {
+            unsigned n;
+            if(!(data>>n) || n>std::size(content::stages)) return std::nullopt;
+            for(unsigned i=0;i<n;++i) {
+                int id,score;
+                if(!(data>>id>>score) || score<=0 || score>1000000000 || id==1 || id==2 ||
+                   std::ranges::find(content::stages,id,&StageData::id)==std::end(content::stages) ||
+                   !profile.records.emplace(id,score).second) return std::nullopt;
+            }
+        }
         if (!hasRun) continue;
         auto& r = profile.run.emplace();
         if (!legacy && !(data >> r.stageId)) return std::nullopt;
         const auto stage = std::ranges::find(content::stages, r.stageId, &StageData::id);
         if (stage == std::end(content::stages)) return std::nullopt;
+        if(r.stageId==3 && (magic!="BWN3" || !profile.bridgeBest)) return std::nullopt;
         const auto objects = stage->objects;
         if (!(data >> r.checkpoint >> r.lives >> r.hearts >> r.coins >> r.score >> r.deaths >> r.ticks)
             || r.lives > 1000 || r.coins > 1000000 || r.score > 1000000000 || r.deaths > 1000000 || r.ticks > 2000000000 || r.lives < 1 || r.hearts < 1 || r.hearts > 3 || r.coins < 0 || r.score < 0 || r.deaths < 0) return std::nullopt;
@@ -87,7 +101,7 @@ std::optional<Save> read(const std::filesystem::path& path) {
                 if (obj == objects.end()) return std::nullopt;
                 const auto kind = obj->kind;
                 if (ids == &r.defeated ? kind != ObjectKind::enemy :
-                    kind != ObjectKind::coin && kind != ObjectKind::gem && kind != ObjectKind::powerup)
+                    kind != ObjectKind::coin && kind != ObjectKind::gem && kind != ObjectKind::windCrystal && kind != ObjectKind::powerup)
                     return std::nullopt;
             }
         }
@@ -113,7 +127,7 @@ bool protectedSlot(const std::filesystem::path& path) {
     std::string header;
     file.width(16);
     file >> header;
-    return file.bad() || (header.starts_with("BWN") && header != "BWN1" && header != "BWN2");
+    return file.bad() || (header.starts_with("BWN") && header != "BWN1" && header != "BWN2" && header != "BWN3");
 }
 
 bool write(const std::filesystem::path& directory, int slot, const Save& save) {

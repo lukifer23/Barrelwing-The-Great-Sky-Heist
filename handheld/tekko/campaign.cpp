@@ -108,11 +108,44 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         });
         for (int i=0;i<24;++i) check(game.advance({}),"Finish report");
         shot(game,"finish.bmp");
+        press(game,SDL_SCANCODE_RETURN);
+        if(game.active().stage.id!=3) throw std::runtime_error("Expected Cloudvine Drift");
+        bool captured=false;
+        bw::test::pilotDrift(game.active(),[&](Input keys){
+            run(game,keys);
+            if(!captured && game.active().courier.x>=728) {
+                shot(game,"wind.bmp");
+                captured=true;
+            }
+        },true);
+        check(game.shutdown(),"Wind checkpoint write");
+    }
+    {
+        Game game(r,assets,saves);
+        SDL_PumpEvents();
+        check(game.step(),"Neutral after Cloudvine save");
+        for(int i=0;i<3;++i) press(game,SDL_SCANCODE_RETURN);
+        if(game.active().stage.id!=3 || !game.active().progress.checkpoint)
+            throw std::runtime_error("Cloudvine checkpoint did not reload");
+        shot(game,"drift-resume.bmp");
+        bool captured=false;
+        bw::test::pilotDrift(game.active(),[&](Input keys){
+            run(game,keys);
+            if(!captured && game.active().courier.x>=2110) {
+                shot(game,"wisp.bmp");
+                captured=true;
+            }
+        });
+        for(int i=0;i<24;++i) check(game.advance({}),"Drift report");
+        shot(game,"drift.bmp");
+        press(game,SDL_SCANCODE_ESCAPE);
+        for(int i=0;i<2;++i) press(game,SDL_SCANCODE_DOWN);
+        shot(game,"deliveries.bmp");
         check(game.shutdown(),"Result write");
     }
     Journal disk(saves);
     const auto& profile=disk.save.profiles[0];
-    if (!profile.bridgeUnlocked || !profile.bestScore || !profile.bridgeBest || profile.run)
+    if (!profile.bridgeUnlocked || !profile.bestScore || !profile.bridgeBest || !profile.best(3) || profile.run)
         throw std::runtime_error("Incomplete campaign journal");
     rusage stats{};
     getrusage(RUSAGE_SELF,&stats);

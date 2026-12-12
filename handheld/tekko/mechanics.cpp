@@ -63,7 +63,7 @@ static void ladders() {
 }
 static void powers() {
     int count=0;
-    for (int id:{1,2}) {
+    for (int id:{1,2,3}) {
         Snapshot s;
         s.stageId=id;
         for (const Object& obj:Campaign(s).stage.objects) {
@@ -73,6 +73,7 @@ static void powers() {
             game.step({});
             check(heard(game,Campaign::Cue::magic),"power pickup");
             if (obj.name=="priority") check(game.progress.score==40,"double coin value");
+            else if (obj.name=="swift") check(game.swiftTicks()>0,"Swift activation");
             else if (obj.name=="shield") {
                 check(game.hasShield(),"shield activation");
                 for (int i=0;i<74;++i) game.step({});
@@ -91,8 +92,32 @@ static void powers() {
             ++count;
         }
     }
-    check(count==7,"all authored powerups");
+    check(count==9,"all authored powerups");
     std::printf("%d powerups passed\n",count);
+}
+static void driftChecks() {
+    Snapshot s;
+    s.stageId=3;
+    Campaign c(s);
+    int gems=0,crystals=0;
+    for(const auto& o:c.stage.objects) {
+        if(o.kind!=ObjectKind::gem && o.kind!=ObjectKind::windCrystal) continue;
+        Campaign game(s);
+        place(game,o.x,o.y+10);
+        game.step({});
+        check(std::count(game.progress.collected.begin(),game.progress.collected.end(),o.id)==1,"wind pickup identity");
+        if(o.kind==ObjectKind::gem) { ++gems; check(heard(game,Campaign::Cue::gem),"Drift gem"); }
+        else { ++crystals; check(heard(game,Campaign::Cue::magic),"crystal"); }
+    }
+    check(gems==3 && crystals==3,"Drift collectibles");
+    place(c,575,256);
+    c.step({.horizontal=1,.dash=true});
+    check(c.channel(),"ground to channel");
+    for(int i=0;i<65;++i) c.step({.jump=i%12==0});
+    check(c.waitingAtGate() && c.courier.x==670 && c.progress.hearts==3,"pillar pass-through or damage");
+    for(int tick=0;tick<75;++tick) c.step({});
+    check(c.courier.x>706,"descent did not release from gate");
+    std::puts("Cloudvine entrance, gate stop, recovery and six pickups passed");
 }
 static void hazards() {
     Campaign game;
@@ -204,6 +229,7 @@ static void presentation() {
 int main() {
     presentation();
     windChannels();
+    driftChecks();
     hazards();
     soak();
     const float tap=height(1),full=height(60);

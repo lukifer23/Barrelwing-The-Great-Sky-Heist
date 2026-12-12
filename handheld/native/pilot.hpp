@@ -1,5 +1,6 @@
 #pragma once
 #include "campaign.hpp"
+#include "cloudvine.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -96,5 +97,41 @@ void pilotBridge(const Campaign& bridge, Step step) {
     std::cout << "Barrel Bridge climbed " << climbed << " of " << ladders.size() << " ladders, peak barrels " << peakBarrels
               << ", x " << bridge.courier.x << ", y " << bridge.courier.y << ", lives " << bridge.progress.lives << '\n';
     if (bridge.status != Campaign::Status::cleared || climbed != int(ladders.size()) || !peakBarrels) throw std::runtime_error( "Barrel Bridge ordinary-input route did not clear");
+}
+
+template<class Step>
+void pilotDrift(const Campaign& c, Step step, bool checkpoint=false) {
+    int last=-100, zones=0, waits=0;
+    const Channel* prior=nullptr;
+    const bool resumed=c.progress.checkpoint;
+    for(int frame=0;frame<2400 && c.status==Campaign::Status::playing;++frame) {
+        if(checkpoint && c.progress.checkpoint) break;
+        const auto& p=c.courier;
+        const auto zone=c.channel();
+        if(zone && zone!=prior) ++zones;
+        prior=zone;
+        Input k{.horizontal=1};
+        if(zone) {
+            float target=231;
+            for(const auto& gate:zone->gates) if(gate.x+18>p.x) {
+                auto gap=gate.opening(zone->top,zone->bottom,c.progress.ticks+1);
+                target=(gap.top+gap.bottom)/2+12;
+                break;
+            }
+            waits+=c.waitingAtGate();
+            k.jump=p.y+p.vy*.17f>target+5 && frame-last>=10;
+        } else {
+            k.jump=p.grounded && ((p.x>448 && p.x<490) || (p.x>1522 && p.x<1570));
+            k.jumpHeld=frame-last<17 || k.jump;
+        }
+        if(k.jump) last=frame;
+        for(const auto& e:c.entities) if(e.object.kind==ObjectKind::enemy && !e.removed &&
+            std::abs(e.x-p.x)<31 && std::abs(e.y-p.y)<40 && c.dashReady()) k.dash=true;
+        step(k);
+    }
+    report("Cloudvine Drift",c);
+    std::cout<<"Channels "<<zones<<", gate wait ticks "<<waits<<'\n';
+    if(zones!=(resumed||checkpoint ? 1:2) || (checkpoint ? !c.progress.checkpoint : c.status!=Campaign::Status::cleared))
+        throw std::runtime_error("Cloudvine route did not finish");
 }
 }

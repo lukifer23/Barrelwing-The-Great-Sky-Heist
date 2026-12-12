@@ -8,7 +8,7 @@
 
 namespace bw {
 
-enum class ObjectKind { checkpoint, exit, coin, gem, fallingPlatform, spring, enemy, decor, powerup, tutorial, ladder, barrelSpawner };
+enum class ObjectKind { checkpoint, exit, coin, gem, fallingPlatform, spring, enemy, decor, powerup, tutorial, ladder, barrelSpawner, flight, windCrystal };
 
 struct Object {
     ObjectKind kind;
@@ -37,11 +37,15 @@ struct Snapshot {
 
 struct Input { float horizontal = 0; bool jump = false, jumpHeld = false, dash = false; float vertical = 0; };
 
+struct Channel;
+struct Spark { float x,y,vx,vy; int age; };
+
 struct Entity {
     Object object;
     float x, y;
     int timer = 0;
     bool removed = false;
+    int hits = 0;
 };
 
 struct Courier {
@@ -77,6 +81,9 @@ public:
     int magnetTicks() const { return magnet; }
     int tripleTicks() const { return triple; }
     int comboStreak() const { return comboTimer ? combo : 0; }
+    int swiftTicks() const { return swift; }
+    const Channel* channel() const { return wind; }
+    bool waitingAtGate() const { return blocked; }
     bool isClimbing() const { return ladder != nullptr; }
 
     const StageData& stage;
@@ -86,8 +93,13 @@ public:
     std::vector<Entity> entities;
     std::vector<RollingBarrel> barrels;
     std::vector<Cue> cues;
+    std::vector<Spark> sparks;
 
 private:
+    const Channel* wind = nullptr;
+    int swift = 0, flapWait = 0;
+    bool blocked = false;
+    void fly(Input);
     void respawn();
     void move();
     void interact(Input input, float lastY);

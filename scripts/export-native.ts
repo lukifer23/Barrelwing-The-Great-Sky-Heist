@@ -16,12 +16,12 @@ const quoted = (s: string) => JSON.stringify(s);
 const shared = await exportHandheld();
 const { stages } = JSON.parse(await readFile(path.join(shared.outDir, 'data/stages.json'), 'utf8'));
 const { physics } = JSON.parse(await readFile(path.join(shared.outDir, 'data/sprint.json'), 'utf8'));
-const supported = [1, 2].map(id => {
+const supported = [1, 2, 3].map(id => {
   const stage = stages.find((entry: { recordId: number }) => entry.recordId === id);
   if (!stage) throw new Error(`Missing native delivery ${id}`);
   for (const object of stage.objects as ExportedObject[]) {
-    if ((object.t === 'enemy' && !['slug', 'bee', 'ant', 'hopper', 'plant'].includes(object.kind)) ||
-        (object.t === 'powerup' && !['shield', 'magnet', 'triple', 'nova', 'life', 'priority'].includes(object.kind)) ||
+    if ((object.t === 'enemy' && !['slug', 'bee', 'ant', 'hopper', 'plant', 'bird', 'wisp'].includes(object.kind)) ||
+        (object.t === 'powerup' && !['shield', 'magnet', 'triple', 'nova', 'life', 'priority', 'swift'].includes(object.kind)) ||
         (object.t === 'barrelSpawner' && !['standard', 'fast', 'bouncing'].includes(object.variant ?? 'standard')) ||
         (object.t === 'decor' && object.kind !== 'tree')) {
       const variant = object.t === 'barrelSpawner' ? object.variant : object.kind;
@@ -36,7 +36,8 @@ function objectRow(tile: number, object: ExportedObject) {
   const prefix = `ObjectKind::${object.t}, ${object.persistentId}u, ${x + tile / 2}, ${y}`;
   switch (object.t) {
     case 'checkpoint': case 'exit': return `{${prefix}}`;
-    case 'coin': case 'gem': return `{ObjectKind::${object.t}, ${object.persistentId}u, ${x + tile / 2}, ${y + tile / 2}}`;
+    case 'flight': return `{ObjectKind::flight, ${object.persistentId}u, ${x}, ${y}, ${object.w*tile}, ${object.h*tile}}`;
+    case 'coin': case 'gem': case 'windCrystal': return `{ObjectKind::${object.t}, ${object.persistentId}u, ${x + tile / 2}, ${y + tile / 2}}`;
     case 'fallingPlatform': return `{${prefix}, ${object.w * tile}}`;
     case 'ladder': return `{${prefix}, ${object.h * tile}}`;
     case 'barrelSpawner': return `{${prefix}, ${object.interval}, ${object.dir}, ${quoted(object.variant ?? 'standard')}}`;
@@ -56,10 +57,10 @@ await mkdir(out, { recursive: true });
 const drift = MAIN_LEVELS.find(level => level.id === 3);
 if (!drift) throw new Error('Missing Cloudvine Drift');
 await writeFile(path.join(out, 'cloudvine.hpp'), flightHeader(drift));
-const keyedSprites = ['pip', 'slug', 'bee', 'ant', 'hopper', 'plant', 'acorn'];
+const keyedSprites = ['pip', 'slug', 'bee', 'ant', 'hopper', 'plant', 'bird', 'wisp', 'acorn'];
 const keyedImages = [
   'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_clouds', 'bg_forest_mid', 'bg_forest_mountains', 'bg_forest_trees',
-  'tree', 'spring', 'door', 'flag_a', 'flag_b', 'gem_blue', 'ui_heart', 'ui_heart_empty', 'ui_wing',
+  'gem_red', 'power_swift', 'tree', 'spring', 'door', 'flag_a', 'flag_b', 'gem_blue', 'ui_heart', 'ui_heart_empty', 'ui_wing',
   'power_shield', 'power_nova', 'power_triple', 'power_magnet', 'ui_paw', 'ui_heart_gold',
   'barrel', 'barrel_fast', 'barrel_iron', 'vine',
 ];

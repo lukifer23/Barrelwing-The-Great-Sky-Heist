@@ -9,6 +9,7 @@
 #endif
 
 #include "acorn_trail.hpp"
+#include "cloudvine.hpp"
 #include "journal.hpp"
 
 #include <algorithm>
@@ -317,6 +318,18 @@ class Game {
         choice = focus;
         resultDelay = (target == Screen::results || target == Screen::defeat) ? 24 : 0;
     }
+    int unlocked() {
+        if(!profile().bridgeUnlocked) return 1;
+        return profile().best(2)>0 ? 3 : 2;
+    }
+    int stageIndex(int id) const {
+        for(int i=0;i<int(std::size(content::stages));++i)
+            if(content::stages[i].id==id) return i;
+        throw std::runtime_error("Missing native stage");
+    }
+    bool hasNext() const {
+        return screen==Screen::results && stageIndex(campaign->stage.id)+1<int(std::size(content::stages));
+    }
     void select(Buttons k, int count) { choice = (choice + int(k.down) - int(k.up) + count) % count; }
     void begin(const Snapshot& saved) { noticeTicks=0; campaign.emplace(saved); persist(); audio.track("forest"); open(Screen::play); }
     void pause() { persist(); open(Screen::pause); }
@@ -362,7 +375,7 @@ class Game {
     }
     std::string profileLabel(int index) const {
         const auto& p = journal.save.profiles[index];
-        return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
+        return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.best(3) ? " DRIFT CLEARED" : p.best(2) ? " BRIDGE CLEARED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
     }
     void fill(float x,float y,float w,float h,SDL_Color c) {
         SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,c.a);
@@ -373,7 +386,47 @@ class Game {
         SDL_RenderFillRect(renderer,&rect);
 #endif
     }
+    void windScene(float camera,float top) {
+        for(const auto& z:content::channels) {
+            if(z.right<camera || z.left>camera+width) continue;
+            const float left=z.left-camera;
+            fill(left,z.top-top,z.right-z.left,z.bottom-z.top,{21,47,92,106});
+            for(int j=0;j<16;++j) {
+                const float x=left+std::fmod(j*79.f+campaign->progress.ticks*.8f,z.right-z.left-24);
+                const float y=z.top-top+10+std::fmod(j*39.f,z.bottom-z.top-20);
+                fill(x,y,18,1,{188,251,255,145});
+                fill(x+15,y-2,2,5,{188,251,255,145});
+            }
+            for(const auto& g:z.gates) {
+                const auto gap=g.opening(z.top,z.bottom,campaign->progress.ticks);
+                const float x=gap.x-camera;
+                if(x< -16 || x>width+16) continue;
+                for(bool upper:{true,false}) {
+                    const float y=(upper?z.top:gap.bottom)-top;
+                    const float h=upper?gap.top-z.top:z.bottom-gap.bottom;
+                    fill(x-11,y,22,h,{29,40,61,255});
+                    fill(x-9,y,18,h,{83,60,55,255});
+                    fill(x-6,y,4,h,{173,103,56,255});
+                    fill(x+5,y,2,h,{127,79,53,255});
+                    for(float r=9;r<h-8;r+=20) fill(x-9,y+r,18,2,{56,44,44,255});
+                    const float edge=upper?y+h-6:y;
+                    fill(x-13,edge,26,6,{23,31,47,255});
+                    fill(x-11,edge+1,22,4,g.amplitude?gold:cyan);
+                }
+                const float center=(gap.top+gap.bottom)/2-top;
+                for(int i=0;i<=4;++i) {
+                    fill(x+i*2-4,center-8+i*2,4,2,cream);
+                    fill(x+i*2-4,center+8-i*2,4,2,cream);
+                }
+            }
+        }
+        for(const auto& spark:campaign->sparks) {
+            fill(spark.x-camera-5,spark.y-top-5,10,10,{177,41,86,255});
+            fill(spark.x-camera-3,spark.y-top-3,6,6,cream);
+        }
+    }
     void drawStage(float camera, float top, const Courier& p) {
+        if(campaign->stage.id==3) windScene(camera,top);
         // Keep scenery behind the walkable outline, pickups and ladder rails.
         art.tint("tree",{140,174,174,112});
         for (const auto& e : campaign->entities) {
@@ -410,7 +463,18 @@ class Game {
             const float x = entity.x - camera, y = entity.y - top;
             switch (spec.kind) {
             case ObjectKind::decor: break;
-            case ObjectKind::enemy: art.sprite(spec.name, x, y, campaign->progress.ticks / 7); break;
+            case ObjectKind::enemy:
+                if(spec.name=="wisp") {
+                    art.draw(spec.name,x-20,y-40,40,40,campaign->progress.ticks/8);
+                    if(entity.timer>0) { fill(x-8,y-52,16,13,{133,37,65,255}); text("!",x-4,y-50,cream); }
+                } else art.sprite(spec.name, x, y, campaign->progress.ticks / (spec.name=="bird"?5:7));
+                break;
+            case ObjectKind::flight: break;
+            case ObjectKind::windCrystal:
+                fill(x-11,y-1,22,2,cyan);
+                fill(x-1,y-11,2,22,cyan);
+                art.draw("gem_red",x-9,y-9,18,18);
+                break;
             case ObjectKind::coin: art.draw("acorn", x - 10, y - 10, 20, 20, campaign->progress.ticks / 6); break;
             case ObjectKind::gem: art.draw("gem_blue", x - 9, y - 9, 18, 18); break;
             case ObjectKind::powerup: art.draw(spec.alternate, x - 10, y - 10, 20, 20); break;
@@ -483,7 +547,10 @@ class Game {
             else if(!rung || o.y>rung->y) rung=&o;
         }
         text(gemCount(),16,33,cyan);
-        if (noticeTicks) text(notice,110,33,noticeColor);
+        if(campaign->waitingAtGate()) text("A RISE / WAIT TO DIP",110,33,gold);
+        else if (noticeTicks) text(notice,110,33,noticeColor);
+        else if(campaign->channel()) text("FLAP INTO THE GAPS",110,33,cyan);
+        else if(campaign->stage.id==3 && p.x<content::channels[1].left) text("RIDE THE WIND  >",110,33,gold);
         else if (rung) {
             const auto direction=std::abs(p.x-rung->x)<=11 ? "UP" : p.x<rung->x ? "RIGHT" : "LEFT";
             text("LADDER "+std::to_string(below+1)+"/"+std::to_string(total)+"   "+direction,110,33,gold);
@@ -504,7 +571,7 @@ class Game {
         if (campaign->hasShield()) art.draw("power_shield", 84, 16, 16, 16);
         text("LIVES " + std::to_string(campaign->progress.lives), 110, 18);
         text("ACORNS " + std::to_string(campaign->progress.coins), 182, 18, gold);
-        text("FLAPS " + std::to_string(campaign->courier.flaps), 278, 18, cyan);
+        text(campaign->channel() ? "FLIGHT" : "FLAPS " + std::to_string(campaign->courier.flaps), 278, 18, cyan);
         text(campaign->dashReady() ? "DASH READY" : "RECHARGING", 359, 18);
         int left=16;
         auto badge=[&](std::string_view icon,int remaining) {
@@ -517,6 +584,7 @@ class Game {
         badge("ui_paw",campaign->priorityTicks());
         badge("power_triple",campaign->tripleTicks());
         badge("power_magnet",campaign->magnetTicks());
+        badge("power_swift",campaign->swiftTicks());
         if(campaign->comboStreak()>1) {
             panel(402,51,65,20);
             text("RUN X"+std::to_string(campaign->comboStreak()),409,57,gold);
@@ -529,7 +597,7 @@ class Game {
         else if (hint.starts_with("RELEASE JUMP")) hint="TAP A AGAIN IN THE AIR FOR A FLAP";
         else if (hint.starts_with("TAP DASH")) hint="B DASH THROUGH ENEMIES   LAND TO REFILL FLAPS";
 #endif
-        if (!hint.empty()) {
+        if (!hint.empty() && !campaign->channel()) {
             panel(8, 307, 464, 37);
             const auto split = hint.size() > 54 ? hint.rfind(' ', 54) : std::string_view::npos;
             text(hint.substr(0, split), 240, 315, gold, 1, true);
@@ -584,12 +652,12 @@ public:
             else if (keys.confirm) { journal.save.selected = choice; journal.enqueue(); open(Screen::delivery); }
             break;
         case Screen::delivery:
-            select(keys, profile().run || profile().bridgeUnlocked ? 3 : 2);
+            select(keys, profile().run ? 3 : unlocked()+1);
             if (keys.back) open(Screen::profiles, journal.save.selected);
             else if (keys.confirm) {
                 if (choice == 0) begin(profile().run.value_or(Snapshot{}));
                 else if (choice == 1 && profile().run) open(Screen::restart);
-                else if (choice == 1 && profile().bridgeUnlocked) begin(Snapshot{.stageId = 2});
+                else if (!profile().run && choice<unlocked()) begin(Snapshot{.stageId = content::stages[choice].id});
                 else open(Screen::profiles, journal.save.selected);
             }
             break;
@@ -600,6 +668,8 @@ public:
             break;
         case Screen::play: {
             const bool previousShield=campaign->hasShield();
+            const bool flying=campaign->channel();
+            const int previousSwift=campaign->swiftTicks();
             if (keys.pause || keys.back) { pause(); break; }
 #ifdef BARRELWING_SDL2
             previous=campaign->courier;
@@ -612,6 +682,9 @@ public:
                     notice=message; noticeColor=tint; noticeTicks=54;
                 };
                 switch (cue) {
+                case Campaign::Cue::magic:
+                    if(campaign->channel()) notify(!flying ? "TAP A TO RISE" : campaign->swiftTicks()>previousSwift ? "SWIFT ON LANDING" : "WIND COVER",cyan);
+                    break;
                 case Campaign::Cue::checkpoint: notify("FLAG  HEARTS FULL",cyan); break;
                 case Campaign::Cue::hurt: notify(previousShield ? "SHIELD BLOCK" : "OUCH  -1 HEART",{255,145,135,255}); break;
                 case Campaign::Cue::defeat: notify("BACK IN ACTION",gold); break;
@@ -622,10 +695,7 @@ public:
                 }
             }
             if (campaign->status == Campaign::Status::cleared) {
-                if (campaign->stage.id == content::stages[0].id) {
-                    profile().bridgeUnlocked = true;
-                    profile().bestScore = std::max(profile().bestScore, campaign->progress.score);
-                } else profile().bridgeBest = std::max(profile().bridgeBest, campaign->progress.score);
+                profile().complete(campaign->stage.id,campaign->progress.score);
                 profile().run.reset();
                 journal.enqueue();
                 open(Screen::results);
@@ -644,12 +714,12 @@ public:
             break;
         case Screen::results:
         case Screen::defeat: {
-            const bool next = screen == Screen::results && campaign->stage.id == content::stages[0].id;
+            const bool next = hasNext();
             select(keys, next ? 3 : 2);
             if (keys.back || (keys.confirm && choice == (next ? 2 : 1))) {
                 campaign.reset(); open(Screen::delivery); audio.track("title");
             } else if (keys.confirm) {
-                if (next && choice == 0) begin(Snapshot{.stageId = content::stages[1].id});
+                if (next && choice == 0) begin(Snapshot{.stageId = content::stages[stageIndex(campaign->stage.id)+1].id});
                 else if (screen == Screen::results) begin(Snapshot{.stageId = campaign->stage.id});
                 else { campaign->continueDelivery(); persist(); open(Screen::play); }
             }
@@ -674,7 +744,7 @@ public:
         SDL_SetRenderDrawColor(renderer, 8, 14, 24, 255);
         SDL_RenderClear(renderer);
         const float camera = campaign ? std::clamp(shown.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
-        const float top = campaign && campaign->stage.height > height
+        const float top = campaign && campaign->stage.id==3 ? -12 : campaign && campaign->stage.height > height
             ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
         const bool bridge=campaign && campaign->stage.id==2;
         const float ascent=bridge ? std::clamp(1.f-top/float(campaign->stage.height-height),0.f,1.f) : 0.f;
@@ -700,7 +770,7 @@ public:
             text("THE GREAT SKY HEIST", 240, 114, gold, 2, true);
             art.draw("pip", 211, 130, 57, 45, SDL_GetTicks() / 100 % 8);
             menu(190, {"PLAY", "EXIT"});
-            text("CAMPAIGN   /   TWO DELIVERIES", 240, 267, cyan, 1, true);
+            text("CAMPAIGN   /   THREE DELIVERIES", 240, 267, cyan, 1, true);
             text(controls.connected() ? "A  SELECT     B  BACK" : "ENTER  SELECT     ESC  BACK", 240, 286, gold, 1, true);
             break;
         case Screen::profiles:
@@ -712,11 +782,12 @@ public:
         case Screen::delivery: {
             panel(58, 56, 364, 250);
             text("VERDANT CANOPY", 240, 80, cream, 2, true);
-            const auto& stage = content::stages[profile().run ? profile().run->stageId==2 : profile().bridgeUnlocked && choice==1];
+            const auto& stage = content::stages[profile().run ? stageIndex(profile().run->stageId) : choice<unlocked()?choice:0];
             text(stage.title, 240, 115, gold, 1, true);
             text(stage.intro, 240, 133, cream, 1, true);
             text(controls.connected() ? "A JUMP / FLAP   B DASH   START PAUSE" : "SPACE JUMP / FLAP   J DASH   P PAUSE", 240, 272, cyan, 1, true);
             if (profile().run) menu(153, {"RESUME DELIVERY", "RESTART DELIVERY", "PROFILES"});
+            else if (unlocked()==3) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "CLOUDVINE DRIFT", "PROFILES"});
             else if (profile().bridgeUnlocked) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "PROFILES"});
             else menu(153, {"START DELIVERY", "PROFILES"});
             break;
@@ -739,7 +810,7 @@ public:
             text("SCORE " + std::to_string(campaign->progress.score), 240, 115, gold, 2, true);
             text("ACORNS " + std::to_string(campaign->progress.coins)+"     "+gemCount(), 240, 144, cyan, 1, true);
             if (resultDelay) text(resultDelay == 1 ? "RELEASE BUTTONS" : "DELIVERY REPORT", 240, 199, cyan, 1, true);
-            else if (cleared && campaign->stage.id == content::stages[0].id) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
+            else if (hasNext()) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
             else menu(173, {cleared ? "REPLAY" : "CONTINUE", "RETURN"});
             break;
         }
