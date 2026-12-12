@@ -2,7 +2,7 @@ import { FLIGHT, PHYSICS } from '../../config';
 import { SPRINT_CLASSES, type SprintClass } from '../sprint';
 import { SprintCourse, type CourseGate } from './course';
 
-export const SPRINT_RULESET = 2;
+export const SPRINT_RULESET = 3;
 const FIXED = 4096;
 const TICK = Math.floor(FIXED / 60);
 const round = (raw: number) => Math.floor((raw + FIXED / 2) / FIXED);
@@ -12,6 +12,7 @@ export const SPRINT_COURIER_X = 112;
 
 export interface RunGate extends CourseGate {
   passed: boolean;
+  hit: boolean;
 }
 
 /** BW1 seed format, solid gate simulation. Positions are in 1/4096 world units and inputs are sampled at 60 Hz. */
@@ -23,6 +24,7 @@ export class SprintRun {
   score = 0;
   acornScore = 0;
   passes = 0;
+  blocked: "rise" | "drop" | undefined;
   hearts: number;
   protectionMs = 0;
   lastFlapMs = -1000;
@@ -47,7 +49,7 @@ export class SprintRun {
 
   private spawn(): void {
     while (this.course.nextGateX * FIXED - this.rawDistance <= RUNWAY * FIXED) {
-      this.gates.push({ ...this.course.next(this.speed, this.elapsedMs), passed: false });
+      this.gates.push({ ...this.course.next(this.speed, this.elapsedMs), passed: false, hit: false });
     }
   }
 
@@ -71,6 +73,7 @@ export class SprintRun {
     const clamped = clamp(this.rawY, 80 * FIXED, 236 * FIXED);
     if (this.rawY !== clamped) { this.rawY = clamped; this.rawVelocity = 0; }
     this.protectionMs = Math.max(0, this.protectionMs - (elapsed - previousMs));
+    this.blocked = undefined;
     // Resolve the leading face before applying camera movement. Invincibility
     // prevents repeat damage, but never allows movement through solid walls.
     for (const gate of this.gates) {
@@ -80,13 +83,16 @@ export class SprintRun {
       const top = (gate.gapY - half + 21) * FIXED;
       const bottom = (gate.gapY + half + 3) * FIXED;
       if (this.rawY < top || this.rawY > bottom) {
-        if (!this.protectionMs) {
+        if (!gate.hit && !this.protectionMs) {
           this.hearts--;
           this.protectionMs = PHYSICS.hurtIFramesMs;
           event.hit = true;
         }
-        if (x >= 136 * FIXED) travel = x - 136 * FIXED;
-        else {
+        gate.hit = true;
+        if (x >= 136 * FIXED) {
+          travel = x - 136 * FIXED;
+          this.blocked = this.rawY > bottom ? "rise" : "drop";
+        } else {
           this.rawY = clamp(this.rawY, top, bottom);
           this.rawVelocity = 0;
         }

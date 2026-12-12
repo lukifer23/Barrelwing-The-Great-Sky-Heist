@@ -142,7 +142,25 @@ test('controller reaches workshop, settings labels, Brawl roster and a rematch p
 });
 
 test('Family Challenge saves separate real runs when two local players pass the controller', async ({ page }) => {
+  // Both players now have to escape the first two gates to lose three hearts.
+  test.setTimeout(60000);
   await installPad(page);
+  async function finishClassic() {
+    for (const hearts of [2, 1]) {
+      await page.waitForFunction(remaining => {
+        const run = (window as any).__game.scene.getScene('SkySprint').run;
+        return run?.hearts === remaining && run.blocked === 'rise';
+      }, hearts);
+      const before = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.passes);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await press(page, BUTTON.confirm, 80);
+        if (!await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.blocked)) break;
+      }
+      await page.waitForFunction(previous => (window as any).__game.scene.getScene('SkySprint').run.passes > previous, before);
+    }
+    await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
+    expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').run.hearts)).toBe(0);
+  }
   const errors = await boot(page);
   await page.evaluate(() => {
     const g = (window as any).__game;
@@ -162,13 +180,13 @@ test('Family Challenge saves separate real runs when two local players pass the 
   const code = await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').familyButton.text);
   expect(code).toMatch(/^BW1-[0-9A-Z]{6}$/);
   await press(page, BUTTON.confirm);
-  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
+  await finishClassic();
   await press(page, BUTTON.down);
   await press(page, BUTTON.confirm);
   await page.waitForFunction(() => (window as any).__game.registry.get('saves').get().slot === 2);
   expect(await page.evaluate(() => (window as any).__game.scene.getScene('SkySprint').familyButton.text)).toBe(code);
   await press(page, BUTTON.confirm);
-  await page.waitForFunction(() => !!(window as any).__game.scene.getScene('SkySprint').overMenu);
+  await finishClassic();
   const entries = await page.evaluate(challenge => (window as any).__game.registry.get('saves').challengeLeaderboard(challenge), challenge);
   expect(entries.map((entry: any) => entry.player).sort()).toEqual(['PLAYER 1', 'PLAYER 2']);
   expect(entries.every((entry: any) => entry.score > 0 && entry.ticks > 0)).toBe(true);

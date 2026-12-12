@@ -79,11 +79,11 @@ namespace barrelwing
         }
     }
 
-    // BW1 encodes the course seed. Keep solid-gate scores separate from
-    // the original pass-through rules without changing the SRAM layout.
+    // BW1 encodes the course seed. Keep one-hit-per-gate records separate from
+    // earlier rules without changing the SRAM layout.
     static uint32_t course_key(uint32_t seed, int sprint_class)
     {
-        return 0x80000000u | (((seed << 1) | uint32_t(sprint_class)) + 1);
+        return 0xc0000000u | (((seed << 1) | uint32_t(sprint_class)) + 1);
     }
 
     uint32_t save_data::challenge_best(uint32_t seed, int sprint_class) const

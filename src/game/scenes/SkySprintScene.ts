@@ -422,7 +422,8 @@ export class SkySprintScene extends Phaser.Scene {
     this.player.setAlpha(this.run.protectionMs && Math.floor(this.run.tick / 4) % 2 === 0 ? 0.38 : 1);
     this.drawCourse();
     this.updateHearts();
-    this.hudScore.setText(this.score.toLocaleString('en-US') + '   ·   ' + Math.floor(this.distance) + 'm');
+    this.hudScore.setText(this.run.blocked ? (this.run.blocked === 'rise' ? 'FLAP TO RISE' : 'LET GO TO DROP')
+      : this.score.toLocaleString('en-US') + '   ·   ' + Math.floor(this.distance) + 'm');
     if (!this.run.hearts) { this.gameOver(); return; }
 
     this.flashTimer -= dt;

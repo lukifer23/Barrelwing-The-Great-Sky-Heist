@@ -84,6 +84,7 @@ namespace
         bool has_acorns = false;
         bool taken[3] = { false, false, false };
         bool passed = false;
+        bool hit = false;
         int acorn_y[3] = { 0, 0, 0 };
     };
 
@@ -290,7 +291,7 @@ namespace
         highlight(training ? "PRACTICE" : current_class.label, -42);
         if(training) write_text("NO SCORE / ENDLESS TRIES", -25);
         else write_text(run_code(), -25);
-        write_text("FLY THROUGH THE GAPS", -8);
+        write_text(training ? "FLY THROUGH THE GAPS" : "PILLAR HIT = 1 HEART LOST", -8);
         write_text("TAP A TO RISE / LET GO TO FALL", 12);
         highlight("A  FLY   B  BACK", 30);
     }
@@ -310,7 +311,7 @@ namespace
         text_sprites.clear();
         text_generator.set_center_alignment();
         write_text(challenge_mode ? "CHALLENGE OVER" : "SPRINT OVER", -66);
-        write_text(current_class.label, -48);
+        highlight("PILLAR HIT / NO HEARTS", -48);
         write_text("SCORE " + bn::to_string<48>(score), -26);
         write_text("DISTANCE " + bn::to_string<48>(distance.round_integer()) + "m", -10);
         write_text("COURSE BEST " + bn::to_string<48>(saved.challenge_best(run_seed, class_index)), 8);
@@ -327,7 +328,7 @@ namespace
         {
             text_generator.set_center_alignment();
             if(training) highlight("PRACTICE   START  PAUSE", -70);
-            else highlight("BLOCKED", -72);
+            else highlight(invulnerable_ms > 0 ? "HIT / LOST 1 HEART" : "BLOCKED", -72);
             if(blocked) highlight(blocked > 0 ? "TAP A TO CLIMB" : "LET GO TO DROP", 70);
             else write_text("TAP A TO FLY THROUGH GAPS", 70);
             return;
@@ -336,7 +337,8 @@ namespace
         text_generator.set_right_alignment();
         text_generator.generate(112, -72, "BEST " + bn::to_string<48>(current_best()), text_sprites);
         text_generator.set_center_alignment();
-        text_generator.generate(0, -72, current_class.label, text_sprites);
+        if(invulnerable_ms > 0) highlight("-1 HEART", -72);
+        else write_text(current_class.label, -72);
         text_generator.set_left_alignment();
         text_generator.generate(-112, 72, bn::to_string<48>(distance.round_integer()) + "m", text_sprites);
         text_generator.set_right_alignment();
@@ -396,6 +398,7 @@ namespace
         gate.gap_h = next.gap_h;
         gate.has_acorns = next.has_acorns;
         gate.passed = false;
+        gate.hit = false;
         for(int i = 0; i < 3; ++i)
         {
             gate.acorn_y[i] = next.acorn_y[i];
@@ -584,6 +587,11 @@ namespace
         if(invulnerable_ms > 0)
         {
             invulnerable_ms -= elapsed_ms - previous_elapsed_ms;
+            if(invulnerable_ms <= 0)
+            {
+                invulnerable_ms = 0;
+                last_hud_hearts = -1;
+            }
         }
 
         // Resolve solid faces before scrolling any entity. Damage cooldown
@@ -591,13 +599,19 @@ namespace
         blocked = 0;
         for(int i = 0; i < gate_count; ++i)
         {
-            const gate_runtime& gate = gates[i];
+            gate_runtime& gate = gates[i];
             if(gate.x <= 88 || gate.x - travelled >= 136) continue;
             const int top = gate.gap_y - gate.gap_h / 2 + 21;
             const int bottom = gate.gap_y + gate.gap_h / 2 + 3;
             if(player_y < top || player_y > bottom)
             {
-                hit_player();
+                // The upper and lower halves are one obstacle. Recovery can
+                // take longer than the hurt animation without a second hit.
+                if(!gate.hit)
+                {
+                    gate.hit = true;
+                    hit_player();
+                }
                 if(gate.x >= 136)
                 {
                     travelled = gate.x - 136;

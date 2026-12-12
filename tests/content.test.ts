@@ -148,7 +148,8 @@ test('Classic starts gently and a solid gate stops travel even during protection
   assert.equal(run.hearts, 2);
   const stopped = run.rawDistance;
   assert.equal(run.gates[0].x - run.distance, 136);
-  for (let i = 0; i < 45; ++i) run.step(false);
+  assert.equal(run.blocked, 'rise');
+  for (let i = 0; i < 360; ++i) assert.equal(run.step(false).hit, false);
   assert.equal(run.rawDistance, stopped);
   assert.equal(run.passes, 0);
   assert.equal(run.hearts, 2);
@@ -157,4 +158,9 @@ test('Classic starts gently and a solid gate stops travel even during protection
   }
   assert.equal(run.passes, 1);
   assert.ok(run.rawDistance > stopped);
+  assert.equal(run.hearts, 2);
+  for (let i = 0; i < 450 && run.hearts === 2; ++i) run.step(false);
+  assert.equal(run.hearts, 1, 'a later gate can still hurt');
+  for (let i = 0; i < 300; ++i) run.step(false);
+  assert.equal(run.hearts, 1);
 });
