@@ -1,4 +1,5 @@
 class Controls {
+    bw::StickVertical stick;
     SDL_GameController* pad = nullptr;
     bool ready = false, analog = false;
     Buttons edges;
@@ -7,7 +8,7 @@ class Controls {
         for (int i=0; !pad && i<SDL_NumJoysticks(); ++i)
             if (SDL_IsGameController(i)) pad=SDL_GameControllerOpen(i);
         ready=false;
-        analog=false;
+        analog=false; stick={};
         edges={};
         if (pad) SDL_Log("Gamepad connected");
     }
@@ -23,7 +24,7 @@ public:
         if (removed(e)) { SDL_GameControllerClose(pad); pad=nullptr; connect(); }
         if (!pad && e.type==SDL_CONTROLLERDEVICEADDED) connect();
         if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
-            ready=false; edges={};
+            ready=false; analog=false; stick={}; edges={};
         }
         if (ready && pad && e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.which==id()) {
             switch(e.cbutton.button) {
@@ -67,7 +68,13 @@ public:
         const int dy=pressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN)-pressed(SDL_CONTROLLER_BUTTON_DPAD_UP);
         analog=std::abs(x)>(analog?.18f:.25f);
         if (!k.move) k.move=dx ? dx : analog ? std::copysign((std::abs(x)-.18f)/.82f,x) : 0;
-        if (!k.vertical) k.vertical=dy ? dy : (y>.52f)-(y<-.52f);
+        const int prior=stick.direction;
+        const int vertical=stick.sample(y);
+        if (!playing && !dy && vertical!=prior) {
+            k.up |= vertical<0;
+            k.down |= vertical>0;
+        }
+        if (!k.vertical) k.vertical=dy ? dy : vertical;
         return k;
     }
 };

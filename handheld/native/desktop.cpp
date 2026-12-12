@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <memory>
 #include "font.inc"
+#include "../tekko/presentation.hpp"
 #else
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -285,6 +286,9 @@ class Game {
     bool recovering = false, exiting = false;
     int recoveryChoice = 0;
     int resultDelay = 0;
+#ifdef BARRELWING_SDL2
+    std::optional<Courier> previous;
+#endif
 
     bool finish(bool quit) {
         if (screen == Screen::play) pause();
@@ -303,6 +307,9 @@ class Game {
 
     Profile& profile() { return journal.save.profiles[journal.save.selected]; }
     void open(Screen target, int focus = 0) {
+#ifdef BARRELWING_SDL2
+        previous.reset();
+#endif
         screen = target;
         choice = focus;
         resultDelay = (target == Screen::results || target == Screen::defeat) ? 24 : 0;
@@ -363,7 +370,7 @@ class Game {
         SDL_RenderFillRect(renderer,&rect);
 #endif
     }
-    void drawStage(float camera, float top) {
+    void drawStage(float camera, float top, const Courier& p) {
         for (const auto& block : campaign->stage.terrain) {
             if (block.x + block.w < camera || block.x > camera + width) continue;
             const float x = block.x - camera, y = block.y - top;
@@ -425,7 +432,6 @@ class Game {
         for (const auto& barrel : campaign->barrels) {
             art.draw(barrel.variant == "fast" ? "barrel_fast" : "barrel", barrel.x - camera - 9, barrel.y - top - 9, 18, 18);
         }
-        const auto& p = campaign->courier;
         const auto anim = campaign->protectedNow() && campaign->progress.ticks % 12 < 4 ? content::pip_hurt
             : campaign->isClimbing() ? content::pip_climb
             : !p.grounded ? content::pip_jump : std::abs(p.vx) > 8 ? content::pip_run : content::pip_idle;
@@ -538,6 +544,9 @@ public:
             break;
         case Screen::play:
             if (keys.pause || keys.back) { pause(); break; }
+#ifdef BARRELWING_SDL2
+            previous=campaign->courier;
+#endif
             campaign->step({keys.move, keys.confirm, keys.jumpHeld, keys.dash, keys.vertical});
             for (const auto cue : campaign->cues) audio.play(cue);
             if (campaign->status == Campaign::Status::cleared) {
@@ -580,12 +589,20 @@ public:
 
     bool shutdown() { return !finish(true); }
 
-    void draw() {
+    void draw([[maybe_unused]] float phase=1.f) {
+        Courier shown=campaign ? campaign->courier : Courier{};
+#ifdef BARRELWING_SDL2
+        if (previous && phase<1.f) {
+            shown.x=scrollSample(previous->x,shown.x,shown.vx,phase);
+            if (campaign->isClimbing())
+                shown.y=scrollSample(previous->y,shown.y,std::copysign(content::climbSpeed,shown.y-previous->y),phase);
+        }
+#endif
         SDL_SetRenderDrawColor(renderer, 8, 14, 24, 255);
         SDL_RenderClear(renderer);
-        const float camera = campaign ? std::clamp(campaign->courier.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
+        const float camera = campaign ? std::clamp(shown.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
         const float top = campaign && campaign->stage.height > height
-            ? std::clamp(campaign->courier.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
+            ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
         const bool bridge=campaign && campaign->stage.id==2;
         fill(0,0,width,height,bridge ? SDL_Color{61,89,110,255} : SDL_Color{142,215,255,255});
         art.tint("bg_forest_clouds",bridge ? SDL_Color{255,195,138,190} : SDL_Color{255,255,255,255});
@@ -599,7 +616,7 @@ public:
         art.tint("bg_forest_trees",{130,155,157,255});
         art.tile("bg_forest_trees",-std::fmod(camera*.38f,160.f),112,width+160,208);
         fill(0,320,width,40,{13,44,68,255});
-        if (campaign) drawStage(camera, top);
+        if (campaign) drawStage(camera, top, shown);
         switch (screen) {
         case Screen::title:
             panel(43, 49, 394, 261);

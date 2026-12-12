@@ -122,12 +122,22 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
              <<" p99 "<<percentile(99)<<" max "<<frames.back()<<" peak KiB "<<stats.ru_maxrss<<std::endl;
 }
 
-static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves) {
+static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves,bool measure=false) {
     Game game(renderer,assets,saves);
+    bw::test::Pilot pilot;
+    int ticks=0,doubles=0,resets=0;
+    std::vector<long> periods;
+    if (measure) {
+        periods.reserve(2500);
+        SDL_PumpEvents();
+        check(game.step(),"Neutral frame");
+        for (int i=0;i<3;++i) press(game,SDL_SCANCODE_RETURN);
+    }
     auto volume=mixer();
     auto expiry=Clock::time_point::min();
     const auto interval=1s/60.0;
     auto next=Clock::now();
+    auto last=next;
     bool running=true;
     while (running) {
         SDL_Event event;
@@ -137,13 +147,23 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves) {
         }
         if (!running) break;
         const auto now=Clock::now();
-        if (now-next>interval*4) next=now;
+        if (now-next>interval*4) { next=now; ++resets; }
+        int updates=0;
         while (running && now>=next) {
-            running=game.step();
+            ++updates;
+            if (measure) {
+                if (ticks>=2500) throw std::runtime_error("Pacing route timed out");
+                const auto input=pilot.next(game.active(),ticks++,true);
+                Buttons keys;
+                keys.move=input.horizontal; keys.vertical=input.vertical;
+                keys.confirm=input.jump; keys.jumpHeld=input.jumpHeld; keys.dash=input.dash;
+                running=game.advance(keys);
+            } else running=game.step();
             next+=std::chrono::duration_cast<Clock::duration>(interval);
+            if (measure && game.active().progress.checkpoint) break;
         }
         if (running) {
-            game.draw();
+            game.draw(float(1-(next-now)/interval));
             if (changed(&volume)) expiry=now+1500ms;
             if (now<expiry) {
                 SDL_SetRenderDrawColor(renderer,8,18,35,240);
@@ -157,16 +177,34 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves) {
                 SDL_RenderFillRect(renderer,&track);
             }
             SDL_RenderPresent(renderer);
+            if (measure) {
+                const auto present=Clock::now();
+                if (ticks>updates)
+                    periods.push_back(std::chrono::duration_cast<std::chrono::microseconds>(present-last).count());
+                last=present;
+                doubles+=updates>1;
+                if (game.active().progress.checkpoint) break;
+            }
             std::this_thread::sleep_until(next);
         }
     }
     if(volume.fd>=0) close(volume.fd);
+    if (measure) {
+        if (periods.size()<100 || !game.active().progress.checkpoint || !game.shutdown())
+            throw std::runtime_error("Incomplete pacing run");
+        std::sort(periods.begin(),periods.end());
+        const auto n=periods.size();
+        std::cout<<"PACE ticks "<<ticks<<" periods "<<n<<" multi "<<doubles<<" resets "<<resets
+            <<" us p50 "<<periods[n/2]<<" p95 "<<periods[n*95/100]<<" p99 "<<periods[n*99/100]
+            <<" max "<<periods.back()<<std::endl;
+    }
 }
 
 int main(int argc,char** argv) {
     try {
+        const bool pace=argc==4 && std::string_view(argv[3])=="--pace";
         const bool test=(argc==4 || argc==5) && std::string_view(argv[3])=="--verify";
-        if (!test && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify");
+        if (!test && !pace && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify or --pace");
         check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0,"SDL");
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"nearest");
         SDL_ShowCursor(SDL_DISABLE);
@@ -181,7 +219,8 @@ int main(int argc,char** argv) {
         std::cout<<"Renderer "<<info.name<<" flags "<<info.flags<<std::endl;
         check(SDL_RenderSetLogicalSize(renderer,width,height)==0,"Set game viewport");
         SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
-        if(test) {
+        if (pace) play(renderer,argv[1],newVerificationDirectory(argv[2])/"saves",true);
+        else if(test) {
             const Path output=newVerificationDirectory(argv[2]);
             Path saves=output/"saves";
             if (argc==5) {

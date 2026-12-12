@@ -14,6 +14,9 @@ flags=(-O2 -std=c++20 -I"$out" -I/usr/include/SDL2 -I"$assets" -Ihandheld/native
        handheld/tekko/campaign.cpp handheld/native/campaign.cpp handheld/native/journal.cpp)
 g++ -Wall -Wextra -Wno-missing-field-initializers -Werror "${flags[@]}" -lSDL2 -pthread -o "$out/verify"
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy "$out/verify" "$assets" "$out/host" --verify
+SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy "$out/verify" "$assets" "$out/pace" --pace
+g++ -O2 -std=c++20 -Ihandheld/native -I"$assets" handheld/tekko/mechanics.cpp handheld/native/campaign.cpp -o "$out/mechanics"
+"$out/mechanics"
 "$tools/ziglang/zig" c++ -target arm-linux-gnueabihf.2.36 -mcpu=cortex_a7 "${flags[@]}" -L"$sdk" -lSDL2 -s -o "$out/bw-campaign"
 readelf -d "$out/bw-campaign" | grep NEEDED
 readelf -l "$out/bw-campaign" | grep 'ld-linux-armhf.so.3'

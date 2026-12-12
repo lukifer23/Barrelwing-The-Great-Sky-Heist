@@ -1,5 +1,6 @@
 // Run the real campaign simulation on the handheld without opening a window or a save.
 #include "campaign.hpp"
+#include "presentation.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -86,7 +87,26 @@ static void powers() {
     check(count==7,"all authored powerups");
     std::printf("%d powerups passed\n",count);
 }
+static void presentation() {
+    StickVertical axis;
+    check(!axis.sample(.51f) && axis.sample(.53f)==1 && axis.sample(.47f)==1 &&
+        axis.sample(.34f)==0 && axis.sample(-.6f)==-1 && axis.sample(.4f)==0,"stick hysteresis");
+    check(scrollSample(10,500,168,.5f)==500 && scrollSample(10,11,0,.5f)==11,
+        "no scroll through respawns or walls");
+    int doubled=0;
+    float last=0;
+    for (int i=1;i<=551;++i) {
+        const float ticks=i*60.f/55.131f;
+        const int n=int(ticks);
+        doubled+=n-int((i-1)*60.f/55.131f)==2;
+        const float x=scrollSample((n-1)*2.8f,n*2.8f,168,ticks-n);
+        if(i>1) check(std::abs(x-last-168.f/55.131f)<.001f,"uneven scroll at panel cadence");
+        last=x;
+    }
+    check(doubled>=48,"missing catch-up coverage");
+}
 int main() {
+    presentation();
     const float tap=height(1),full=height(60);
     std::printf("Ground jump tap %.2f held %.2f\n",tap,full);
     check(tap>20 && full>tap && full<100,"jump range");
