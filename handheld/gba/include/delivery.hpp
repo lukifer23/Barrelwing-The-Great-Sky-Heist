@@ -6,11 +6,13 @@ namespace mail
     struct ledge { int x, y, tiles, lift = 0; };
     struct point { int x, y; };
     struct patrol { int left, right, y; };
+    enum class job_type { collect, harvest, charge };
     struct plan
     {
         const char* name;
         const char* mission;
         const char* job;
+        job_type type;
         int width;
         int quota;
         const ledge* ground;
@@ -40,25 +42,25 @@ namespace mail
     };
 
     constexpr plan routes[] = {
-        {"1  CANOPY POST", "FIND 2 BLUE GEMS THEN THE BOX", "GEMS", 1280, 2, ridge, 13, {1248,128},
-         {{321,66},{958,74}},
+        {"1  CANOPY POST", "FIND 2 BLUE GEMS THEN THE BOX", "GEMS", job_type::collect, 1280, 2, ridge, 13, {1248,128},
+         {{321,66},{958,114}},
          {{74,116},{114,104},{156,81},{204,87},{256,106},{410,84},{447,82},
           {526,116},{575,78},{623,54},{675,45},{742,95},{810,95},{896,114},
           {1018,77},{1080,87},{1170,112},{1210,112}},
          {},{},{}},
-        {"2  ORCHARD RUN", "PICK 12 ACORNS THEN FIND THE BOX", "NUTS", 1408, 12, grove, 12, {1376,131},
+        {"2  ORCHARD RUN", "CLIMB 2 LADDERS + PICK 12 NUTS", "NUTS", job_type::harvest, 1408, 12, grove, 12, {1376,131},
          {},
          {{56,120},{88,120},{146,56},{178,56},{207,56},{239,120},
           {304,106},{370,42},{399,42},{428,106},{499,82},{552,82},
           {640,118},{722,54},{750,54},{782,54},{850,89},{902,89},
           {1010,117},{1068,117},{1176,83},{1264,115},{1312,74},{1354,74}},
          {{119,72},{343,58},{695,70}}, {}, {{625,780,126},{974,1070,125}}},
-        {"3  STORM EXPRESS", "POWER THE BOX WITH 3 BLUE GEMS", "GEMS", 1600, 3, works, 11, {1568,132},
+        {"3  STORM EXPRESS", "B DASH THROUGH 3 GEMS THEN POST", "POWER", job_type::charge, 1600, 3, works, 11, {1568,132},
          {{467,66},{940,78},{1354,69}},
          {{62,115},{140,115},{219,89},{253,89},{344,64},{506,66},{603,108},
           {708,108},{798,54},{888,78},{972,78},{1062,112},{1148,112},
           {1248,63},{1390,69},{1460,116},{1510,116}},
-         {},{{88,131},{522,82},{656,124},{1098,128},{1504,132}},
+         {},{{88,131},{656,124},{1098,128},{1504,132}},
          {{681,722,116},{1128,1170,120},{1448,1474,124}}}
     };
 

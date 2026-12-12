@@ -143,19 +143,20 @@ namespace barrelwing
         return active < 0 ? delivery_log{} : records[active].data;
     }
 
-    bool commit_deliveries(const delivery_log& log)
+    save_result commit_deliveries(const delivery_log& log)
     {
         delivery_record records[2];
         const int active = newest_slot(records, delivery_base, 32, 4);
         const int target = active < 0 ? 0 : 1 - active;
-        if(records[target].magic == save_magic && records[target].version > 4) return false;
+        for(const auto& prior: records)
+            if(prior.magic == save_magic && prior.version > 4) return save_result::newer_version;
         delivery_record record;
         record.sequence = active < 0 ? 1 : uint16_t(records[active].sequence + 1);
         record.data = log;
         record.checksum = checksum(record);
         bn::sram::write_offset(record, delivery_base + target * 32);
         return newest_slot(records, delivery_base, 32, 4) == target &&
-               records[target].checksum == record.checksum;
+               records[target].checksum == record.checksum ? save_result::ok : save_result::write_error;
     }
 
     save_data load_save()
@@ -184,11 +185,13 @@ namespace barrelwing
         return result;
     }
 
-    void commit_save(save_data& data)
+    save_result commit_save(save_data& data)
     {
         slot_record slots[slot_count];
         const int selected = newest_slot(slots, slot_base, slot_size, 2);
         const int target = selected < 0 ? 0 : 1 - selected;
+        for(const auto& prior: slots)
+            if(prior.magic == save_magic && prior.version > 2) return save_result::newer_version;
         slot_record record;
         record.sequence = selected < 0 ? 1 : uint16_t(slots[selected].sequence + 1);
         record.classic_best = data.classic_best;
@@ -197,6 +200,9 @@ namespace barrelwing
         for(int i = 0; i < challenge_record_count; ++i) record.challenges[i] = data.challenges[i];
         record.checksum = checksum(record);
         bn::sram::write_offset(record, slot_base + target * slot_size);
+        if(newest_slot(slots, slot_base, slot_size, 2) != target ||
+           slots[target].checksum != record.checksum) return save_result::write_error;
         data.sequence = record.sequence;
+        return save_result::ok;
     }
 }

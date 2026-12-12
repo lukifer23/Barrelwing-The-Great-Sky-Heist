@@ -118,8 +118,13 @@ namespace
     int route_index = 0;
     bool on_route = false;
     bool delivered = false;
-    bool record_failed = false;
+    save_result last_save = save_result::ok;
+    const char* save_message()
+    {
+        return last_save==save_result::newer_version ? "NEWER SAVE / NOT WRITTEN" : "SAVE FAILED / RETRY RUN";
+    }
     bool pending_route_save = false;
+    bool pending_sprint_save = false;
 
     int previous_unlock = 0;
     int next_route()
@@ -151,7 +156,12 @@ namespace
     int score = 0;
     int acorn_score = 0;
     int passed_count = 0;
+    // Each layer scrolls an integral number of 256px repeats per window.
+    // Keep gate coordinates relative before converting to 20.12 fixed point.
+    constexpr int scroll_window = 256 * 64;
+    int distance_base = 0;
     bn::fixed distance = 0;
+    int metres() { return distance_base + distance.round_integer(); }
     int frame_counter = 0;
     int last_hud_score = -1;
     int last_hud_distance = -1;
@@ -337,7 +347,7 @@ namespace
         write_text("CHAR " + bn::to_string<48>(code_cursor + 1) + " / 6", 0);
         write_text("UP/DOWN LETTER", 20);
         write_text("LEFT/RIGHT MOVE", 36);
-        write_text("A CONFIRM   B BACK", 52);
+        write_text(code_cursor==5?"A CONFIRM   B BACK":"A NEXT   B BACK", 52);
         if(code_error)
         {
             write_text("INVALID CODE", 70);
@@ -379,7 +389,8 @@ namespace
             prepare_scenery();
             highlight(routes[route_index].name, -43);
             write_text(routes[route_index].mission, -26);
-            write_text("DPAD MOVE  A JUMP / FLAP  B DASH", -8);
+            write_text(route_index==0 ? "A JUMP / FLAP   DOWN+A DROP" :
+                       route_index==1 ? "UP TO CLIMB   A TO JUMP OFF" : "JUMP SPIKES   DASH BARRELS", -8);
             if(unlocked_route()) write_text("LEFT / RIGHT  CHANGE ROUTE", 10);
             else write_text("TAP A AGAIN IN THE AIR", 10);
             highlight("A  START   B  BACK", 28);
@@ -398,7 +409,11 @@ namespace
         text_sprites.clear();
         text_generator.set_center_alignment();
         highlight("PAUSED", -40);
-        if(on_route) write_text(routes[route_index].mission, -20);
+        if(on_route)
+        {
+            write_text(routes[route_index].mission, -20);
+            write_text("A JUMP / FLAP   B DASH", 32);
+        }
         write_text("A / START  RESUME", 0);
         write_text("B  QUIT TO TITLE", 18);
         highlight("TEKKO EXIT  SELECT + START", 48);
@@ -415,7 +430,7 @@ namespace
                       "OUT OF HEARTS", -46);
             write_text("ACORNS " + bn::to_string<48>(runner.nuts) + "   FALLS " + bn::to_string<48>(runner.falls), -25);
             write_text("SCORE " + bn::to_string<48>(score), -8);
-            if(record_failed) write_text("SAVE FAILED", 10);
+            if(last_save!=save_result::ok) highlight(save_message(), 10);
             else write_text("ROUTE BEST " + bn::to_string<48>(current_best()), 10);
             if(delivered && route_index == 2) write_text("PIP BEAT THE STORM!", 27);
             else if(delivered) write_text(route_index == 0 ? "NEXT  ORCHARD RUN" : "NEXT  STORM EXPRESS", 27);
@@ -426,8 +441,9 @@ namespace
         write_text(challenge_mode ? "CHALLENGE OVER" : "SPRINT OVER", -66);
         highlight("SPIKE HIT / NO HEARTS", -48);
         write_text("SCORE " + bn::to_string<48>(score), -26);
-        write_text("DISTANCE " + bn::to_string<48>(distance.round_integer()) + "m", -10);
-        write_text("COURSE BEST " + bn::to_string<48>(saved.challenge_best(run_seed, class_index)), 8);
+        write_text("DISTANCE " + bn::to_string<48>(metres()) + "m", -10);
+        if(last_save!=save_result::ok) highlight(save_message(), 8);
+        else write_text(bn::string<48>(challenge_mode?"COURSE BEST ":"CLASS BEST ") + bn::to_string<48>(current_best()), 8);
         write_text(run_code(), 25);
         write_text("A  PLAY AGAIN", 45);
         write_text("B  TITLE", 62);
@@ -452,20 +468,33 @@ namespace
             const int amount=runner.cargo(level);
             const auto target=runner.next(level);
             const int dx=target.x-runner.px();
-            const char* direction=dx<-9?"<":dx>9?">":target.y<runner.py()-12?"JUMP":"DOWN";
+            const bool climb=runner.needs_climb(level);
+            const bool ready=!climb && amount>=level.quota;
+            const bool charge=level.type==mail::job_type::charge && !ready;
+            const bool drop=target.y>runner.py() && runner.can_drop(level);
+            const char* direction=dx<-9?"<":dx>9?">":climb?"UP":drop?"DROP":
+                                  target.y<runner.py()-12?"JUMP":charge?"B":"DOWN";
             text_generator.generate(-74,-71,bn::string<48>(level.job)+" "+bn::to_string<48>(amount)+"/"+
                                     bn::to_string<48>(level.quota),text_sprites);
             text_generator.set_right_alignment();
-            text_generator.generate(112,-71,bn::string<48>(amount>=level.quota?"POSTBOX ":"NEXT ")+direction,text_sprites);
+            if(climb)
+                text_generator.generate(112,-71,bn::string<48>("CLIMB ")+bn::to_string<48>(runner.climbs())+"/2 "+direction,text_sprites);
+            else text_generator.generate(112,-71,bn::string<48>(ready?"POSTBOX ":charge?"DASH ":"NEXT ")+direction,text_sprites);
             text_generator.set_center_alignment();
-            if(runner.shield>55) highlight(runner.shield>70?"OUCH!":"BACK IN PLAY",62);
+            if(runner.recovery) highlight("SAFE LANDING   NO HARM",70);
+            else if(runner.shield>55) highlight("-1 HEART",70);
+            else if(climb && mail::abs_i(dx)<=10)
+                highlight(runner.py()<=target.y?"DOWN THEN CLIMB UP":"HOLD UP TO THE TOP",70);
+            else if(!ready && drop && mail::abs_i(dx)<40) highlight("DOWN + A   DROP THROUGH",70);
+            else if(charge && mail::abs_i(dx)<56)
+                highlight(runner.cooldown?"DASH CHARGING":"B  DASH THROUGH GEM",70);
             else if(runner.px()<140 && runner.tick<230)
             {
-                if(route_index==0) highlight("RIGHT TO RUN   A TO JUMP",70);
+                if(route_index==0) highlight("DPAD RUN   A JUMP   B DASH",70);
                 if(route_index==1) highlight("UP / DOWN  CLIMB LADDERS",70);
                 if(route_index==2) highlight("JUMP SPIKES   B DASH BARRELS",70);
             }
-            else if(runner.px()>level.width-100 && amount<level.quota) highlight("GO BACK FOR MISSING CARGO",70);
+            else if(runner.px()>level.width-100 && !ready) highlight("GO BACK FOR MISSING CARGO",70);
             else if(runner.grip>=0) highlight("A  JUMP OFF",70);
             else if(runner.floor<0 && runner.flap && runner.py()>137) highlight("A  FLAP",62);
             else if(runner.cooldown>0) write_text("DASH CHARGING",70);
@@ -478,7 +507,7 @@ namespace
         if(invulnerable_ms > 0) highlight("-1 HEART", -72);
         else write_text(current_class.label, -72);
         text_generator.set_left_alignment();
-        text_generator.generate(-112, 72, bn::to_string<48>(distance.round_integer()) + "m", text_sprites);
+        text_generator.generate(-112, 72, bn::to_string<48>(metres()) + "m", text_sprites);
         text_generator.set_right_alignment();
         text_generator.generate(112, 72, "GATES " + bn::to_string<48>(passed_count), text_sprites);
     }
@@ -487,7 +516,8 @@ namespace
     {
         challenge_mode = challenge;
         on_route = !challenge && selection == delivery;
-        delivered = record_failed = false;
+        delivered = false;
+        last_save = save_result::ok;
         training = !challenge && selection == practice;
         repeat_armed = false;
         buffered_flap = blocked = 0;
@@ -505,6 +535,7 @@ namespace
         score = 0;
         acorn_score = 0;
         passed_count = 0;
+        distance_base = 0;
         distance = 0;
         frame_counter = 0;
         spawned_count = 0;
@@ -535,7 +566,7 @@ namespace
         }
         const course_gate next = sprint_course.next(speed_for_elapsed(), elapsed_ms, current_class.gap_min, current_class.gap_max);
         gate_runtime& gate = gates[gate_count++];
-        gate.x = bn::fixed(next.x) - distance;
+        gate.x = bn::fixed(next.x - distance_base) - distance;
         gate.gap_y = next.gap_y;
         gate.gap_h = next.gap_h;
         gate.has_acorns = next.has_acorns;
@@ -554,7 +585,7 @@ namespace
     {
         while(gate_count < gate_pool)
         {
-            if(bn::fixed(sprint_course.next_x()) - distance > 580) break;
+            if(bn::fixed(sprint_course.next_x() - distance_base) - distance > 580) break;
             spawn_gate();
         }
     }
@@ -643,10 +674,10 @@ namespace
     {
         if(last_hud_hearts != hearts || last_blocked != blocked ||
            (!training && !blocked && frame_counter % 6 == 0 &&
-            (last_hud_score != score || last_hud_distance != distance.round_integer())))
+            (last_hud_score != score || last_hud_distance != metres())))
         {
             last_hud_score = score;
-            last_hud_distance = distance.round_integer();
+            last_hud_distance = metres();
             last_blocked = blocked;
             last_hud_hearts = hearts;
             render_hud();
@@ -656,10 +687,10 @@ namespace
 
     void update_backgrounds()
     {
-        sky_bg->set_x(-distance * bn::fixed(0.015));
-        cloud_bg->set_x(-distance * bn::fixed(0.05));
-        mid_bg->set_x(-distance * bn::fixed(0.09));
-        tree_bg->set_x(-distance * bn::fixed(0.16));
+        sky_bg->set_x(-distance * (bn::fixed(1) / 64));
+        cloud_bg->set_x(-distance * (bn::fixed(3) / 64));
+        mid_bg->set_x(-distance * (bn::fixed(6) / 64));
+        tree_bg->set_x(-distance * (bn::fixed(10) / 64));
     }
 
     void finish_run()
@@ -679,7 +710,8 @@ namespace
                 }
                 if(pending_route_save)
                 {
-                    pending_route_save = record_failed = !commit_deliveries(deliveries);
+                    last_save = commit_deliveries(deliveries);
+                    pending_route_save = last_save != save_result::ok;
                 }
             }
             hide_all_game_sprites();
@@ -688,19 +720,18 @@ namespace
             render_over();
             return;
         }
-        saved.record_challenge(run_seed, class_index, uint32_t(score));
-        if(!challenge_mode)
+        if(uint32_t(score) > current_best())
         {
-            if(class_index == 0 && uint32_t(score) > saved.classic_best)
-            {
-                saved.classic_best = uint32_t(score);
-            }
-            else if(class_index == 1 && uint32_t(score) > saved.gale_best)
-            {
-                saved.gale_best = uint32_t(score);
-            }
+            pending_sprint_save = true;
+            if(challenge_mode) saved.record_challenge(run_seed, class_index, uint32_t(score));
+            else if(class_index == 0) saved.classic_best = uint32_t(score);
+            else saved.gale_best = uint32_t(score);
         }
-        commit_save(saved);
+        if(pending_sprint_save)
+        {
+            last_save = commit_save(saved);
+            pending_sprint_save = last_save != save_result::ok;
+        }
         hide_all_game_sprites();
         bn::sound_items::defeat.play(0.5);
         render_over();
@@ -807,9 +838,14 @@ namespace
             }
         }
         distance += travelled;
+        if(distance >= scroll_window)
+        {
+            distance -= scroll_window;
+            distance_base += scroll_window;
+        }
         if(!hearts)
         {
-            score = distance.round_integer() / 6 + acorn_score;
+            score = metres() / 6 + acorn_score;
             finish_run();
             return;
         }
@@ -844,7 +880,7 @@ namespace
         }
         remove_offscreen_gates();
         ensure_gates();
-        score = distance.round_integer() / 6 + acorn_score;
+        score = metres() / 6 + acorn_score;
         pip->set_position(screen_x(bn::fixed(player_x)), screen_y(player_int_y) - assets::pip_feet_from_center * 3 / 4);
         pip->set_visible(true);
         if(elapsed_ms - last_flap_ms < 140)
@@ -1041,7 +1077,7 @@ namespace
         place(*postbox,level.box,-9,true);
         pip->set_position(runner.px()-cam-120,runner.py()-90);
         pip->set_horizontal_flip(runner.facing<0);
-        pip->set_visible(!runner.shield || (runner.shield/4)%2==0);
+        pip->set_visible(runner.recovery || !runner.shield || runner.shield%10>=2);
         const int anim=runner.hit?18:runner.dash?15:runner.grip>=0?(runner.tick/6)%8:
             runner.floor<0?(runner.vy<0?14:16):runner.vx?8+(runner.tick/4)%6:(runner.tick/9)%8;
         pip->set_tiles(bn::sprite_items::pip.tiles_item(),anim);
@@ -1062,11 +1098,13 @@ namespace
         const auto& level=routes[route_index];
         int dx=int(bn::keypad::right_held())-int(bn::keypad::left_held());
         int dy=int(bn::keypad::down_held())-int(bn::keypad::up_held());
+        const int prior_floor=runner.floor;
         runner.step(level,{dx,dy,bn::keypad::a_pressed(),bn::keypad::a_held(),bn::keypad::b_pressed()});
         frame_counter=runner.tick;
         hearts=runner.lives;
         acorn_score=runner.nuts*25;
-        if(runner.hit || runner.lost) bn::sound_items::hurt.play(0.45);
+        if(runner.hit) bn::sound_items::hurt.play(0.45);
+        else if(runner.lost) bn::sound_items::ui_confirm.play(0.2);
         else if(runner.pickup) bn::sound_items::coin.play(0.4);
         else if(runner.jumped) bn::sound_items::flap.play(0.35);
         else if(runner.cooldown==48) bn::sound_items::ui_confirm.play(0.25);
@@ -1077,7 +1115,7 @@ namespace
             return;
         }
         show_trail();
-        if(runner.pickup || runner.hit || runner.lost || runner.tick%8==0)
+        if(runner.pickup || runner.hit || runner.lost || runner.floor!=prior_floor || runner.tick%8==0)
         {
             refresh_heart_visibility();
             render_hud();

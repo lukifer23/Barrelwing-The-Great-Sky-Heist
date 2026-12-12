@@ -40,7 +40,7 @@ game = ET.Element('game')
 for tag, text in {
     'path': './' + rom.name,
     'name': 'BARRELWING - The Great Sky Heist - Sky Sprint Edition',
-    'desc': 'Fly Pip through storm gates and collect acorns. Choose Classic or Gale, or trade a Family Challenge code to race the same sky.',
+    'desc': 'Run, climb and dash through three postal routes. Fly endless Classic or Gale, practise the gates or share a Family Challenge code.',
     'players': '1',
     'image': './downloaded_images/' + base + '.png',
 }.items():

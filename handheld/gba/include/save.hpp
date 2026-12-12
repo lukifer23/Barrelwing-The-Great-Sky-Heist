@@ -29,11 +29,12 @@ namespace barrelwing
     {
         uint32_t best[3] = {};
     };
+    enum class save_result { ok, newer_version, write_error };
     int flight_unlock();
     delivery_log load_deliveries();
-    bool commit_deliveries(const delivery_log& log);
+    save_result commit_deliveries(const delivery_log& log);
     save_data load_save();
-    void commit_save(save_data& data);
+    save_result commit_save(save_data& data);
 }
 
 #endif

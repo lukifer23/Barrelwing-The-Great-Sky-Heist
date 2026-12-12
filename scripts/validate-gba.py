@@ -186,9 +186,10 @@ class Emulator:
             return
         require(tick == len(trace) + 1, (tick, len(trace)))
         elapsed = self.number('elapsed_ms')
-        trace.append({'tick': tick, 'flap': elapsed == self.number('last_flap_ms'),
+        trace.append({'rawDistance': self.number('distance') + 4096*self.number('distance_base'),
+                      'tick': tick, 'flap': elapsed == self.number('last_flap_ms'),
                       **{key: self.number(label) for key, label in (
-                          ('rawY', 'player_y'), ('rawVelocity', 'player_velocity'), ('rawDistance', 'distance'),
+                          ('rawY', 'player_y'), ('rawVelocity', 'player_velocity'),
                           ('score', 'score'), ('acornScore', 'acorn_score'), ('hearts', 'hearts'), ('passes', 'passed_count'))}})
 
     def advance(self, trace, *keys):
@@ -268,28 +269,31 @@ def trail_stats(game):
 # Left/right movement, ladder grips, lift contacts and cargo must happen in the ROM.
 ROUTE_INPUTS = (
     [(82,), (62, 32), (33, 30), (52, 32), (65, 32), (82,), (75, 32, 41),
-     (74, 32), (38, 31), (66, 32), (116, 32)],
+     (74, 32), (26, 24), (10, 0, 0, None), (25, 1, 0, DOWN), (66, 32), (116, 32)],
     [(54,), (8, 0, 0, None), (51, 0, 0, UP), (93,), (47, 32), (51, 0, 0, UP),
      (48,), (55, 32), (53,), (73, 32, 34), (34,), (65, 32), (19,), (88, 32, 36),
      (67, 32), (54,), (98,)],
-    [(23,), (90, 15, 43), (28,), (2,), (51, 15), (68, 15), (9,), (74, 15),
-     (8,), (57, 35), (47, 15), (85,), (64,), (11,), (53, 35), (10,), (44, 35),
-     (62, 15), (54,), (64, 15)]
+    [(23,), (90, 15, 43), (28,), (2,), (51, 15), (59, 15), (9, 0, 0, RIGHT, 0), (71, 15),
+     (8,), (57, 35), (47, 15), (76,), (61, 0, 0, RIGHT, 0), (11,), (53, 35), (10,), (44, 35),
+     (53, 15), (51, 0, 0, RIGHT, 0), (72, 15)]
 )
 
 
 def play_delivery(game, index, out):
     ladders, floors = set(), set()
     maximum = 0
+    dashes = 0
     start = game.number('missed_frames')
     prefix = f'route-{index+1}'
     last = trail_stats(game)
     for duration, *options in ROUTE_INPUTS[index]:
-        hold, second, direction = options + [0, 0, RIGHT][len(options):]
+        hold, second, direction, dash = options + [0, 0, RIGHT, -1][len(options):]
         for i in range(duration):
             if game.number('current_state') != PLAY:
                 break
             keys = [] if direction is None else [direction]
+            if i == dash:
+                keys.append(B)
             if i < hold or second and second <= i < second+20:
                 keys.append(A)
             game.run(1, *keys)
@@ -297,8 +301,10 @@ def play_delivery(game, index, out):
             if p['grip'] >= 0:
                 ladders.add(p['grip'])
             floors.add(p['floor'])
+            if p['dash'] and not last['dash']:
+                dashes += 1
             maximum = max(maximum, abs(p['cam'] - last['cam']))
-            if p['frame'] in (55, 151, 420):
+            if p['frame'] in (55, 151, 254, 420, 562, 754):
                 game.screenshot(out / f"{prefix}-{p['frame']}.ppm")
             if last['x'] < (1180, 1310, 1500)[index]*256 <= p['x']:
                 game.screenshot(out / f'{prefix}-finish.ppm')
@@ -306,15 +312,16 @@ def play_delivery(game, index, out):
     game.run(6)
     require(game.number('current_state') == OVER and last['lives'] == 3 and not last['falls'], (index, last))
     require(last['x'] // 256 >= (1233, 1361, 1553)[index], 'Ended before mailbox')
-    require(0 < maximum <= 2 and game.number('missed_frames') == start, (maximum, start, game.number('missed_frames')))
+    require(0 < maximum <= (4 if index==2 else 2) and game.number('missed_frames') == start, (maximum, start, game.number('missed_frames')))
     if index == 1:
         require(last['nuts'] >= 12 and {0, 1} <= ladders, ('Orchard circuit', last, ladders))
     else:
         require(last['gems'] == (3 if index == 0 else 7), 'Missing gem')
     if index == 2:
+        require(dashes == 3, 'Charge dashes missing')
         require({2, 5, 8} <= floors, ('Moving lifts missed', floors))
     return dict(frames=last['frame'], acorns=last['nuts'], gems=last['gems'].bit_count(),
-                hearts=last['lives'], falls=last['falls'], peakCameraStep=maximum, ladders=len(ladders))
+                hearts=last['lives'], falls=last['falls'], peakCameraStep=maximum, ladders=len(ladders), dashes=dashes)
 
 
 def deliveries(game, out, original):
@@ -390,6 +397,17 @@ def deliveries(game, out, original):
     game.power_cycle(bytes(damaged))
     game.tap(A)
     require(game.number('route_index') == 0)
+    future = bytearray(original)
+    struct.pack_into('<IHH', future, 480, 0x42575331, 99, 100)
+    game.power_cycle(bytes(future))
+    game.tap(A)
+    game.tap(A)
+    game.run(1)
+    future_out = out / 'newer-version'
+    future_out.mkdir()
+    play_delivery(game, 0, future_out)
+    require(game.number('last_save') == 1 and game.save() == future, "Future route slot overwritten")
+    game.screenshot(future_out / 'protected.ppm')
     return evidence
 
 
@@ -516,7 +534,9 @@ def main():
     game.screenshot(out / 'blocked.ppm')
     # Recover with input and run beyond the reported two-minute session.
     practice_start = game.number('frame_counter')
-    for _ in range(9000):
+    previous_distance = stopped
+    wrapped_at = None
+    for _ in range(22000):
         gates = game.gate_list()
         target = next((g[1] for g in gates if g[0] > 88), 132) + 13
         y = game.number('player_y') / 4096
@@ -524,16 +544,32 @@ def main():
         ready = game.number('elapsed_ms') - game.number('last_flap_ms') >= 150
         tap = ready and y + max(0, v) * 0.04 > target and A not in game.keys
         game.run(1, *([A] if tap else []))
+        base = game.number('distance_base')
+        current_distance = base*4096 + game.number('distance')
+        require(0 <= current_distance-previous_distance <= 4096, "Practice distance discontinuity")
+        previous_distance = current_distance
+        if base and wrapped_at is None:
+            wrapped_at = game.number('passed_count')
     practice_gates = game.number('passed_count')
+    require(wrapped_at and practice_gates > wrapped_at + 5, "Gates stopped after scrolling window")
+    require(game.number('missed_frames') == 0, 'Practice dropped refreshes')
     practice_frames = game.number('frame_counter') - practice_start
-    require(practice_frames == 9000 and practice_gates > 40 and game.save() == sram,
+    require(practice_frames == 22000 and practice_gates > 90 and game.save() == sram,
             (practice_frames, practice_gates, 'Practice progression or persistence failed'))
     game.screenshot(out / 'practice-end.ppm')
     game.tap(START)
     require(state() == PAUSE)
     game.tap(B)
     require(state() == TITLE and game.save() == sram)
-    game.tap(DOWN)
+    # Populate the actual active slot, leaving one eviction at the wrap boundary.
+    require(sram[144:244] == bytes(100), "Classic touched Family Challenge records")
+    full = bytearray(sram)
+    for slot in range(12):
+        struct.pack_into("<II", full, 144 + slot * 8, 2 * slot + 1, 200 + slot)
+    struct.pack_into("<I", full, 240, 11)
+    struct.pack_into("<I", full, 244, zlib.crc32(full[128:244]))
+    game.power_cycle(bytes(full))
+    game.tap(UP)
     game.screenshot(out / 'family-menu.ppm')
     game.tap(A)
     require(state() == CODE)
@@ -578,21 +614,16 @@ def main():
     game.power_cycle(family)
     require(game.save() == family and game.number("saved") == score)
     # The seeded Gale run may set a course record but must leave ordinary Gale untouched.
-    require(struct.unpack_from("<II", family, 256 + 16 + 8) ==
-            (0x20000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"]), "Missing Gale challenge best")
+    require(family[272:360] == full[144:232], 'Family overwrote unrelated courses')
+    require(struct.unpack_from("<III", family, 360) ==
+            (0x20000000 | ((challenge_seed << 1) + 2), gale_trace[-1]["score"], 0),
+            "Family must evict slot 11 and wrap the cursor")
 
-    # Fill a valid v2 ring at the wrap boundary, then finish an ordinary Gale flight.
-    full = bytearray(family)
-    for slot in range(12):
-        struct.pack_into("<II", full, 256 + 16 + slot * 8, 2 * slot + 1, 200 + slot)
-    struct.pack_into("<I", full, 256 + 112, 11)
-    struct.pack_into("<I", full, 256 + 116, zlib.crc32(full[256:256 + 116]))
-    game.power_cycle(bytes(full))
+    # Ordinary runs must preserve all twelve courses and the cursor.
     game.tap(RIGHT)
     game.tap(RIGHT)
     game.tap(A)
     require(state() == READY and game.number("class_index") == 1)
-    ordinary_seed = game.number("run_seed")
     game.tap(A)
     land_on_spikes(game, None)
     require(state() == OVER and game.number('passed_count') >= 2, 'Gale must reach spikes')
@@ -600,13 +631,30 @@ def main():
     ordinary = game.save()
     ordinary_score = game.number("score")
     require(ordinary_score > 0 and struct.unpack_from("<II", ordinary, 136) == (score, ordinary_score))
-    require(ordinary[144:232] == full[272:360], "Unrelated course records changed")
-    require(struct.unpack_from("<III", ordinary, 232) == (0x20000000 | ((ordinary_seed << 1) + 2), ordinary_score, 0),
-            "Full course ring did not evict slot 11 and wrap")
+    require(ordinary[144:244] == family[272:372], "Ordinary run evicted a family record")
     for _ in range(2):
         game.power_cycle(ordinary)
         require(struct.unpack("<II", ct.string_at(game.address(game.labels["saved"], 8), 8)) ==
                 (score, ordinary_score), "Ordinary bests changed on cold boot")
+    future = bytearray(sram)
+    struct.pack_into('<IHH', future, 256, 0x42575331, 99, 12)
+    game.power_cycle(bytes(future))
+    game.tap(RIGHT)
+    game.tap(RIGHT)
+    game.tap(A)
+    game.tap(A)
+    land_on_spikes(game, None)
+    game.run(6)
+    require(state()==OVER and game.number('last_save')==1 and game.save()==future, "Future Sprint slot was overwritten")
+    game.screenshot(out / 'future-save.ppm')
+    game.power_cycle(ordinary)
+    game.tap(RIGHT)
+    game.tap(RIGHT)
+    game.tap(A)
+    game.tap(A)
+    land_on_spikes(game, None)
+    require(state()==OVER and 0<game.number('score')<=ordinary_score and game.save()==ordinary,
+            "Replaying an ordinary score rewrote SRAM")
     route_report = deliveries(game, out, ordinary)
     (out / 'replay.json').write_text(json.dumps([
         {'ruleset': 5, 'category': 'classic', 'seed': seed, 'trace': classic_trace},
