@@ -1,6 +1,6 @@
 # Tekko feature parity
 
-This is the native checkpoint at installed build abc6afa. Sky Sprint is available separately on the same device.
+This is the native checkpoint at build 378e415. All three modes share one native executable.
 
 | Area | Native evidence | Remaining work |
 | --- | --- | --- |
@@ -13,8 +13,8 @@ This is the native checkpoint at installed build abc6afa. Sky Sprint is availabl
 | Movement | Run, jump buffer, coyote time, variable jump, flaps, dash and climbing | Physical timing and movement across flight boundaries |
 | World | Ground, planks, springs, checkpoints, falling platform and barrels | Moving platforms, conveyors, wind, switches, gates and later environments |
 | Collectibles and upgrades | Acorns, gems and selected powerups in simulation | Mastery, Workshop, complete powerup coverage and saved gem records |
-| Progress | Three profiles, two-slot BWN3 journal, older save migration, replay and Continue | World map, further unlocks and cold boot testing |
+| Progress | Three profiles, two-slot BWN4 journal, older save migration, replay and Continue | World map, further unlocks and cold boot testing |
 | Interface | Profile and delivery menus, opening text, results and pause | Story dialogue, accessibility and saved settings |
-| Extra modes | Sky Sprint and Family Challenge run in the separate GBA entry | Native mode integration and Barrel Brawl |
+| Extra modes | Native Classic, Gale, Practice and BW1 Family Challenge | Barrel Brawl, optional cartridge record import |
 
 A stage needs authored content, simulation, graphics, audio, controls, checkpoint recovery, clear and progression tests before it is selectable. Keep persistent IDs independent of display order.

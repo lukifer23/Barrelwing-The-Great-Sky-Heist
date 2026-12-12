@@ -2,7 +2,7 @@
 
 The current [native campaign](../../docs/NATIVE_PORT.md) and Sky Sprint share a single Barrelwing entry when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
 
-Press A on Barrelwing to choose a mode. Campaign starts selected. Press Down for Sky Sprint, A to launch or B to go back. On the Games page press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
+A on Barrelwing launches the native title. Choose Campaign, Sky Sprint or Family Challenge, then a profile. B at the title returns home. On the Games page press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
 
 ## Build on Omarchy
 
@@ -22,10 +22,10 @@ The build generates PNG previews under artifacts/tekko-home, tests the software 
 
 Check the mounted HOME and the installed ROM before writing. Back up the current ROM, saves and states privately. This device sorts saves under .config/retroarch/saves/gba/mGBA and states under .config/retroarch/states/gba/mGBA. Check for per-game changes each time. Leave the default RetroArch configuration intact. It requests core-provided aspect, nearest sampling and non-integer fitting. Confirm the actual viewport physically.
 
-Transfer the verified ROM beside roms/gba/barrelwing-sky-sprint.gba using the additional suffix .next. Transfer a matching .update text file containing the current SHA-256 on the first line and the new SHA-256 on the second. Read both files back after upload. The wrapper promotes the staged file only when RetroArch is absent and both digests match. Read the active ROM back after the launcher restarts. A successful transfer alone does not establish activation. Preserve diagnostic output privately.
+For the stand-alone GBA fallback only, transfer the verified ROM beside roms/gba/barrelwing-sky-sprint.gba using the additional suffix .next. Transfer a matching .update text file containing the current SHA-256 on the first line and the new SHA-256 on the second. Read both files back after upload. The wrapper promotes the staged file only when RetroArch is absent and both digests match. Read the active ROM back after the launcher restarts. A successful transfer alone does not establish activation. Preserve diagnostic output privately.
 
 ## Volume feedback
 
 The home reads ALSA card 0 Headphone Playback Volume and Switch events using the same controls as goodluckOS volstep.sh. It shows a speaker and meter for 1.5 seconds. Run barrelwing-home --level as player to compare the percentage to amixer. If the probe fails, the launcher still runs the game without an overlay.
 
-For game launches the same binary runs in --volume mode. It waits for mixer events and emits only SHOW_MSG lines to RetroArch via a private pipe. Closing the emulator closes the pipe. The optional volume.cfg enables stdin for this launch and disables automatic saving of RetroArch configuration on exit to keep these settings local. SRAM still uses the normal emulator paths. This does not provide an overlay in Settings or Puppy. Remove volume.cfg to revert to plain RetroArch launches.
+For RetroArch launches the fallback home binary runs in --volume mode. It waits for mixer events and emits only SHOW_MSG lines to RetroArch via a private pipe. Closing the emulator closes the pipe. The optional volume.cfg enables stdin for this launch and disables automatic saving of RetroArch configuration on exit to keep these settings local. SRAM still uses the normal emulator paths. This does not provide an overlay in Settings or Puppy. Remove volume.cfg to revert to plain RetroArch launches.

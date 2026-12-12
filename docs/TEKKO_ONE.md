@@ -1,6 +1,16 @@
 # Tekko One testing
 
-## One Barrelwing home entry
+## 2026-12-11 Native title and modes
+
+Build `378e415` opens Campaign, Sky Sprint and Family Challenge in the same SDL2 application. See [controls](NATIVE_PORT.md). The installed home passes 23 host renders and launches without the GBA cartridge. The cartridge and its SRAM are preserved separately.
+
+* Host simulation matched all 6,401 Classic and 3,783 Gale frames in the previously captured mGBA ruleset 5 replay. Portable sanitizer, journal, frontend and launcher checks passed.
+* The Tekko ran the staged executable with isolated saves. It cleared Acorn Trail, Barrel Bridge and Cloudvine Drift with checkpoint reloads, then ran Classic, paused and resumed, finished a run, checked unranked Practice, rejected 000000 and accepted BW1-000V8C for Gale. Reload verified campaign progress and separate ranked and challenge scores.
+* Campaign step, draw and present over 2,703 active samples took 18.061 ms median, 18.228 ms p95, 19.004 ms p99 and 22.466 ms maximum. Peak memory was 21,736 KiB. Sprint drew selected frames only. Display refresh, input latency and sustained Sprint pacing remain unmeasured.
+* Local evidence under `artifacts/tekko-native-8TgP0A5H` includes 22 device captures and native.tgz with SHA-256 `412aab9001d4c3b28ea71a661180d633d442e5b15389ce37d1c4ebb60aea4724`.
+* Verified the old bundle on card and retained off-device copies of replaced executables, manifests and wrappers. Verified the installed manifest and USB readback. During restart appctl warned about absent cgroup files on stop and recovered with a populated launcher group. USB A opened the exact tested binary without RetroArch. B at title restored the verified home executable. No live profile was created. Cold boot and extended manual exit testing remain open.
+
+## Historical home selector
 
 The launcher now shows one Barrelwing game with a Campaign and Sky Sprint selector. Both modes retain their original runtimes and save locations. The other cartridge, tools and power confirmation remain separate. The fallback home still launches the GBA game alone when the native bundle is unavailable.
 

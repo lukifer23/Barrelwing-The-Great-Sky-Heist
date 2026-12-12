@@ -1,10 +1,24 @@
 # Tekko native campaign
 
-The active goodluckOS installation runs Campaign as a Linux application. Sky Sprint remains a GBA cartridge in mGBA. One Barrelwing icon opens a mode selector. The second cartridge has its own entry on the 640×480 home. This installation targets the tested device and OS combination. Other Tekko variants and the factory firmware have not been validated for this executable.
+One Barrelwing entry launches one SDL2 game on the tested goodluckOS Tekko. Campaign, Sky Sprint and Family Challenge share the title screen, profile selection, controls, sound and journal. The other cartridge remains a separate home entry.
 
 ## Play
 
-Choose Barrelwing, Campaign, Play and one of three profiles. Acorn Trail leads to Barrel Bridge, then Cloudvine Drift. Use the D-pad to run and climb, A to jump and flap, B to dash and Start to pause. A confirms. B returns from a menu. Use Save and Exit from pause. B on the title exits to home. A resume restores the last checkpoint and saved progress. Profiles are independent of Sky Sprint SRAM. For Sky Sprint, open Barrelwing with A, then press Down and A. B returns from the selector. Use Start + Select to exit Sky Sprint.
+Open Barrelwing and select a mode, then one of three courier profiles. Use the D-pad to select, A to confirm and B to go back. B on the title exits to the device home.
+
+In Campaign, run and climb with the D-pad, jump or flap with A, dash with B and pause with Start. Save to Main Menu preserves your delivery while switching modes. Save and Exit returns to the device home. Resume restores the last checkpoint and recorded progress.
+
+### Sky Sprint and Family Challenge
+
+Choose Sky Sprint, then select one of the same three profiles used by Campaign. Classic starts gently with three hearts. Gale starts faster with one heart. Practice slows the course and removes spikes and records. Tap A to rise, hold A for repeated flaps and release to descend. Posts block forward travel until Pip fits through the opening. Red spike beds cost hearts. Start pauses. Finish Run banks an eligible score after at least one gate. Quit to Title discards the active run. Retry repeats the seed.
+
+The ready screen and report show a BW1 code. Share the six characters after the prefix with another player. Choose Family Challenge, select a profile, move the cursor with Left and Right and change each character with Up and Down. A checks the code and opens Ready, then A launches. Try BW1-000V8C for Gale. Compare scores manually. Ordinary and seeded records are separate. Neither mode resumes an interrupted flight.
+
+The Tekko game links the cartridge course and challenge sources into its native executable. Controller handling, music, drawing, menus and persistence stay in one process. The GBA cartridge and SRAM remain separate as a fallback. Its older delivery routes and records are not imported into native profiles.
+
+### Verifying Sprint replay parity
+
+Build the CMake target `barrelwing_verify_sprint`. Run `python3 scripts/check-native-sprint.py build/native/desktop/barrelwing_verify_sprint PATH_TO_REPLAY_JSON` with a ruleset 5 recording of both classes from mGBA. This checks every frame through defeat. The recorded tap sequences do not cover every possible held-button pattern.
 
 ### Cloudvine Drift
 
@@ -41,7 +55,7 @@ A ground dash jump keeps both air flaps. After a clear or defeat, allow 24 ticks
 
 ## Installation and recovery
 
-The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN3 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
+The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN4 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
 
 1. Back up the active wrapper, home, configuration, native bundle and any saves privately. Stop if their identities differ from the expected installation. Keep a verified recovery copy off the card.
 2. Transfer a freshly verified package over MTP. Compare SHA-256 on the device. Extract into a new staging directory on the same volume with tar --no-same-owner -xzf. This HOME uses FAT. Verify every member with sha256sum -c SHA256SUMS, check the shell syntax and confirm both executables have execute access.

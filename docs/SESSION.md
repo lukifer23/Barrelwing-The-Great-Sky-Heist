@@ -1,12 +1,14 @@
 # Development handoff
 
-## Unified launcher
+## 2026-12-11 One native game
 
-See [current navigation and hardware verification](TEKKO_ONE.md). One Barrelwing entry contains Campaign and Sky Sprint. Menu-only output and local previews are under `artifacts/tekko-unified-t5ZFx9C2`. The campaign executable is unchanged. Earlier separate launcher entries are historical. Next check Sky Sprint from the selector, then implement Postroot Crossing (ID 19).
+Installed `378e415` and verified the [Tekko launch and mode tests](TEKKO_ONE.md). One A press opens the shared title. See [controls](NATIVE_PORT.md), [BWN4 compatibility](SAVES.md) and [remaining coverage](FEATURE_PARITY.md). Earlier selector and split runtime notes below are historical.
+
+Next test a cold launch, switch between modes with one profile, check resume after shutdown and repeatedly exit after extended play. Collect Sprint frame pacing on the real display. Next authored delivery is Postroot Crossing (ID 19).
 
 ## 2026-12-11 Three playable native deliveries
 
-Installed `abc6afa` with Cloudvine Drift on the connected Tekko. [Device results](TEKKO_ONE.md), [controls and build](NATIVE_PORT.md), [BWN3 migration](SAVES.md) and [parity](FEATURE_PARITY.md) describe the current state. The test-only follow-up adds a three-gem route and Continue without changing the installed application.
+Installed `abc6afa` with Cloudvine Drift on the connected Tekko. [Device results](TEKKO_ONE.md), [controls and build](NATIVE_PORT.md), [BWN3 migration](SAVES.md) and [parity](FEATURE_PARITY.md) describe the project. The test-only follow-up adds a three-gem route and Continue without changing the installed application.
 
 Local ignored evidence includes `artifacts/tekko-native-K9nLdHgU` (build record, package, captured screens), `artifacts/linux/fresh-port7`, `artifacts/linux/drift-pcnzbwZH` (portable, SDL3 frontend, sanitizer and exporter checks) and `artifacts/tekko-mechanics-0bydm9kP` (ARM simulation). The four exporter tests and host ASan/UBSan checks passed.
 

@@ -87,7 +87,7 @@ npm run test:handheld
 npm run rom:gba
 ```
 
-The [native Tekko build](docs/NATIVE_PORT.md) and SDL desktop preview run Acorn Trail, Barrel Bridge and Cloudvine Drift. Clear Barrel Bridge to unlock the first wind channels. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
+The [native Tekko game](docs/NATIVE_PORT.md) combines Campaign, Sky Sprint and offline Family Challenge in one executable with three profiles. Campaign includes Acorn Trail, Barrel Bridge and Cloudvine Drift. Clear Barrel Bridge to unlock the first wind channels. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
 
 ## Controls
 
