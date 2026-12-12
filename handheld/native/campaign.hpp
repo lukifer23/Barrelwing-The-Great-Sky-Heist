@@ -97,7 +97,7 @@ private:
     int hintTimer = 0;
     const Object* activeHint = nullptr;
     const Object* ladder = nullptr;
-    bool shield = false, needsSave = false;
+    bool shield = false, needsSave = false, waitForLadderRelease = false;
 };
 
 }

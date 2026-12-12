@@ -61,6 +61,7 @@ void Campaign::respawn() {
     shield = false;
     priority = triple = magnet = combo = comboTimer = dropTime = 0;
     ladder = nullptr;
+    waitForLadderRelease = false;
     barrels.clear();
     activeHint = nullptr;
     hintTimer = 0;
@@ -112,7 +113,8 @@ void Campaign::step(Input input) {
     }
 
     if (jumpBuffer && coyote && !dashTime) {
-        courier.vy = content::jumpVelocity;
+        // Four percent more launch speed gives a held jump about six extra pixels.
+        courier.vy = content::jumpVelocity * 1.04f;
         coyote = jumpBuffer = 0;
         cues.push_back(Cue::jump);
     } else if (jumpBuffer && courier.flaps > 0 && !flapCooldown) {
@@ -132,7 +134,9 @@ void Campaign::step(Input input) {
 }
 
 bool Campaign::climb(Input input) {
-    if (!ladder && std::abs(input.vertical) > 0.45f && !dashTime) {
+    // Leaving a rung with Up held must not cancel the jump on the next tick.
+    if (std::abs(input.vertical) < 0.4f || courier.grounded) waitForLadderRelease = false;
+    if (!ladder && !waitForLadderRelease && std::abs(input.vertical) > 0.45f && !dashTime) {
         for (const auto& entity : entities) {
             const auto& object = entity.object;
             if (object.kind != ObjectKind::ladder || std::abs(courier.x - object.x) > 11) continue;
@@ -145,6 +149,7 @@ bool Campaign::climb(Input input) {
     if (!ladder) return false;
     if (input.jump || input.dash || (std::abs(input.horizontal) > 0.5f && std::abs(input.vertical) < 0.4f)) {
         coyote = ticks(content::coyoteMs);
+        waitForLadderRelease = input.jump || input.dash;
         ladder = nullptr;
         return false;
     }
@@ -342,6 +347,7 @@ void Campaign::hurt(float x) {
     cues.push_back(Cue::hurt);
     if (shield) { shield = false; return; }
     if (--progress.hearts == 0) { loseLife(); return; }
+    if (ladder) { ladder = nullptr; waitForLadderRelease = true; }
     courier.vx = std::copysign(content::knockbackX, courier.x - x);
     courier.vy = content::knockbackY;
 }

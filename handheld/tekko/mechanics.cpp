@@ -1,0 +1,95 @@
+// Run the real campaign simulation on the handheld without opening a window or a save.
+#include "campaign.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+using namespace bw;
+static void check(bool ok, const char* message) {
+    if (!ok) { std::printf("FAIL %s\n",message); std::exit(1); }
+}
+static bool heard(const Campaign& game, Campaign::Cue cue) {
+    return std::find(game.cues.begin(),game.cues.end(),cue)!=game.cues.end();
+}
+static float height(int held) {
+    Campaign game;
+    game.step({});
+    const float ground=game.courier.y;
+    float apex=ground;
+    for (int i=0;i<80;++i) {
+        game.step({0,i==0,i<held});
+        apex=std::min(apex,game.courier.y);
+    }
+    check(game.courier.grounded && game.courier.y==ground,"jump landing");
+    return ground-apex;
+}
+static void place(Campaign& game,float x,float y) {
+    game.courier=Courier{x,y};
+}
+static void ladders() {
+    Snapshot snapshot;
+    snapshot.stageId=2;
+    Campaign stage(snapshot);
+    int count=0;
+    for (const Object& obj:stage.stage.objects) {
+        if (obj.kind!=ObjectKind::ladder) continue;
+        ++count;
+        Campaign game(snapshot);
+        place(game,obj.x+8,obj.y+obj.parameter);
+        for (int i=0;i<96;++i) game.step({.vertical=-1});
+        check(!game.isClimbing() && game.courier.grounded && game.courier.y==obj.y,"ladder top");
+        game.step({.vertical=1});
+        check(game.isClimbing(),"ladder descent");
+        for (int i=0;i<20;++i) game.step({.vertical=1});
+        float y=game.courier.y;
+        game.step({});
+        check(game.isClimbing() && game.courier.y==y,"stationary grip");
+        game.step({.jump=true,.jumpHeld=true,.vertical=-1});
+        check(!game.isClimbing() && game.courier.vy<0,"jump off ladder");
+        game.step({.jumpHeld=true,.vertical=-1});
+        check(!game.isClimbing() && game.courier.vy<0,"held up grabbed ladder again during jump");
+    }
+    check(count==6,"bridge ladders");
+    std::printf("%d ladder ascents, descents, grips and jumps passed\n",count);
+}
+static void powers() {
+    int count=0;
+    for (int id:{1,2}) {
+        Snapshot s;
+        s.stageId=id;
+        for (const Object& obj:Campaign(s).stage.objects) {
+            if (obj.kind!=ObjectKind::powerup) continue;
+            Campaign game(s);
+            place(game,obj.x,obj.y+8);
+            game.step({});
+            check(heard(game,Campaign::Cue::magic),"power pickup");
+            if (obj.name=="priority") check(game.progress.score==40,"double coin value");
+            else if (obj.name=="shield") {
+                check(game.hasShield(),"shield activation");
+                for (int i=0;i<74;++i) game.step({});
+                game.barrels.push_back({game.courier.x,game.courier.y-10,0,0,0,"standard"});
+                game.step({});
+                check(!game.hasShield() && game.progress.hearts==3,"shield absorption");
+            } else if (obj.name=="triple") check(game.courier.flaps==3,"third flap");
+            else if (obj.name=="life") check(game.progress.lives==4,"extra life");
+            else if (obj.name=="nova") check(!game.progress.defeated.empty(),"nova defeat");
+            else if (obj.name=="magnet") {
+                const auto start=game.progress.coins;
+                for (int i=0;i<22;++i) game.step({});
+                check(game.progress.coins>start,"magnet attraction");
+            } else check(false,"unknown power");
+            check(std::count(game.progress.collected.begin(),game.progress.collected.end(),obj.id)==1,"pickup identity");
+            ++count;
+        }
+    }
+    check(count==7,"all authored powerups");
+    std::printf("%d powerups passed\n",count);
+}
+int main() {
+    const float tap=height(1),full=height(60);
+    std::printf("Ground jump tap %.2f held %.2f\n",tap,full);
+    check(tap>20 && full>tap && full<100,"jump range");
+    powers();
+    ladders();
+}
