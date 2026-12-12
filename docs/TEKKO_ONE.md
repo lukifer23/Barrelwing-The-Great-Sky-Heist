@@ -2,6 +2,14 @@
 
 ## Current USB and launcher status
 
+On 2026-12-11 the console accepted the 255,140-byte ruleset 4 build from 923c3cf over USB. Full SHA-256 is `9d5164dd2c787783a4fccce795ed5e9eb3e25b8151ff328df0e4ffe7a0b0d255`. The previous ROM, configuration, wrapper, launcher and SRAM were backed up privately. The supervisor stopped the old game, the home promoted the checked ROM, and a fresh mGBA session started. On-device hashes matched the ROM, new home, launcher script and volume.cfg. The 32 KiB save matched the private snapshot after launch.
+
+MTP cached the lengths from before the on-device renames. GIO returned exactly the new bytes up to the old lengths. Use on-device sha256sum to verify live files after promotion. Refresh the MTP session before taking another backup and compare sizes and hashes before relying on the copies.
+
+The launcher helper read 73% from the real mixer and matched amixer. A controlled single-step change emitted 62% then 63% after restoration. RetroArch and the helper had matching pipe endpoints with nonblocking input. The owner confirmed visible percentage text in play. The home meter awaits a separate visual check. Check that holding against a pillar costs no hearts, that climbing recovers and that landing on spikes costs one heart. Test exit and relaunch after a scored run.
+
+## Earlier USB testing
+
 Panel 2 booted into Puppy. The player launched Sky Sprint. Linux detected the USB serial ACM interface and an imaging interface. GIO mounted HOME through MTP and read the correct ROM. A 254,352-byte test file uploaded and read back in 58 ms. Rename and removal of that test file passed. This timing excludes builds, activation and reboot. Serial login and a graceful on-device reboot through USB passed. USB networking and direct two-console play remain untested.
 
 The [single-game home](../handheld/tekko/README.md) and Sprint ruleset 3 were transferred over MTP. The launcher files passed read-back. The previous launcher, ROM, RetroArch settings and a 32 KiB SRAM were copied privately. After confirming RetroArch was closed, the laptop unmounted MTP and requested a synced reboot through the serial console. USB reappeared after 11 seconds. The new boot showed barrelwing-home running and Puppy inactive. Serial and MTP both confirmed the active ROM matched the 254,524-byte ruleset 3 build from 09f431b. Physical screen, input and collision acceptance remain pending.

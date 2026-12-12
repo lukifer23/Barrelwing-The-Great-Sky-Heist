@@ -4,7 +4,9 @@ See [Linux setup and Tekko evidence](LINUX_SETUP.md) for the current local branc
 
 ## 2026-12-11 Tekko USB development
 
-The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. Panel 2 reached Puppy and launched the game. MTP read, write and rename passed. Next verify the new home and single-hit gameplay after returning from RetroArch. Do not assume support for SSH, wireless networking or direct peer play.
+The active target is [goodluckOS 0.1.0 on A23](TEKKO_ONE.md), with wired USB serial and MTP first. The owner approved replacing the stock card. Preserve the original images and the separate pre-switch archives. Panel 2 reached Puppy and launched the game. MTP read, write and rename passed. The player found that pillar contact in ruleset 3 made testing difficult. Ruleset 4 is now installed and running with safe solid pillars and separate floor spikes. See [current console status](TEKKO_ONE.md).
+
+The clean build from 923c3cf passed scripts/check-gba.sh. Evidence is under the ignored artifacts/gba-emulator-9hHiAIWQ directory. Classic and Gale each reached 33 gates with full health, then reached defeat on spikes. Exact replays covered Classic seed 539476 with 5,325 frames and Gale seed 27 with 7,941 frames. Practice completed 9,000 frames and 41 gates without changing saves. The host launcher tests and cross-build passed. The handheld volume helper runs outside the GBA game. Check physical play and volume feedback with the owner. Do not assume support for SSH, wireless networking or direct peer play.
 
 ## 2026-12-11 Linux and Tekko history
 
