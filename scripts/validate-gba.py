@@ -324,6 +324,17 @@ def play_delivery(game, index, out):
                 hearts=last['lives'], falls=last['falls'], peakCameraStep=maximum, ladders=len(ladders), dashes=dashes)
 
 
+def check_results_input(game):
+    snapshot = game.save()
+    for _ in range(4):
+        game.tap(A)
+    game.run(32, RIGHT)
+    game.run(2, RIGHT, A)
+    game.run(3)
+    require(game.number('current_state') == OVER and game.save() == snapshot,
+            'Gameplay buttons skipped Results or changed a record')
+
+
 def deliveries(game, out, original):
     # A previous flight score may unlock a route but cannot outrank a new run.
     legacy = bytearray(original)
@@ -378,6 +389,7 @@ def deliveries(game, out, original):
         record = previous[offset:offset + 24]
         require(zlib.crc32(record[:-4]) == struct.unpack_from('<I',record,20)[0])
         require(struct.unpack_from('<I',record,8 + 4 * index)[0] == game.number('score') > 0)
+        check_results_input(game)
         if index < 2:
             game.tap(A)
     game.power_cycle(previous)
@@ -475,6 +487,7 @@ def main():
     score = game.number('score')
     sram = game.save()
     require(struct.unpack_from('<IHHI', sram, 128)[3] == score and score > 0)
+    check_results_input(game)
     game.tap(A)
     require(state() == READY and game.number('run_seed') == seed)
     game.run(5)
@@ -607,6 +620,7 @@ def main():
     peak_ticks = game.number('peak_play_ticks')
     family = game.save()
     require(struct.unpack_from("<II", family, 264) == (score, 0))
+    check_results_input(game)
     game.tap(A)
     require(state() == READY and game.number("run_seed") == challenge_seed)
     game.tap(B)

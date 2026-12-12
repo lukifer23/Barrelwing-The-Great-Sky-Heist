@@ -100,6 +100,7 @@ namespace
     };
 
     state current_state = state::title;
+    int result_delay = 0;
     bn::random system_random;
     save_data saved;
     course sprint_course;
@@ -696,6 +697,7 @@ namespace
     void finish_run()
     {
         current_state = state::over;
+        result_delay = 30;
         bn::music::stop();
         if(on_route)
         {
@@ -1180,6 +1182,15 @@ namespace
 
     void handle_over()
     {
+        // Repeated jump, dash and direction inputs can outlive a finish.
+        // Keep the result readable, then wait for a neutral frame.
+        if(result_delay)
+        {
+            if(result_delay > 1) --result_delay;
+            else if(!bn::keypad::a_held() && !bn::keypad::b_held() && !bn::keypad::start_held() &&
+                    !bn::keypad::left_held() && !bn::keypad::right_held()) result_delay=0;
+            return;
+        }
         if(bn::keypad::a_pressed() || bn::keypad::start_pressed())
         {
             if(on_route && delivered && route_index < 2) ++route_index;
