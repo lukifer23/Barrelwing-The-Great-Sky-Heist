@@ -13,11 +13,12 @@ namespace barrelwing
         constexpr int slot_count = 2;
 
         // Separate journal after the two legacy and two Sprint records.
-        constexpr int delivery_base = slot_base + slot_size * slot_count;
+        constexpr int flight_base = slot_base + slot_size * slot_count;
+        constexpr int delivery_base = flight_base + 64;
         struct delivery_record
         {
             uint32_t magic = save_magic;
-            uint16_t version = 3;
+            uint16_t version = 4;
             uint16_t sequence = 0;
             delivery_log data;
             uint32_t checksum = 0;
@@ -126,25 +127,34 @@ namespace barrelwing
         challenge_slot = (challenge_slot + 1) % challenge_record_count;
     }
 
+    int flight_unlock()
+    {
+        delivery_record records[2];
+        const int active = newest_slot(records, flight_base, 32, 3);
+        if(active < 0) return 0;
+        const auto& log = records[active].data;
+        return log.best[1] ? 2 : log.best[0] ? 1 : 0;
+    }
+
     delivery_log load_deliveries()
     {
         delivery_record records[2];
-        const int active = newest_slot(records, delivery_base, 32, 3);
+        const int active = newest_slot(records, delivery_base, 32, 4);
         return active < 0 ? delivery_log{} : records[active].data;
     }
 
     bool commit_deliveries(const delivery_log& log)
     {
         delivery_record records[2];
-        const int active = newest_slot(records, delivery_base, 32, 3);
+        const int active = newest_slot(records, delivery_base, 32, 4);
         const int target = active < 0 ? 0 : 1 - active;
-        if(records[target].magic == save_magic && records[target].version > 3) return false;
+        if(records[target].magic == save_magic && records[target].version > 4) return false;
         delivery_record record;
         record.sequence = active < 0 ? 1 : uint16_t(records[active].sequence + 1);
         record.data = log;
         record.checksum = checksum(record);
         bn::sram::write_offset(record, delivery_base + target * 32);
-        return newest_slot(records, delivery_base, 32, 3) == target &&
+        return newest_slot(records, delivery_base, 32, 4) == target &&
                records[target].checksum == record.checksum;
     }
 

@@ -256,48 +256,121 @@ def pilot(game, trace, limit):
             'heartsRemaining': game.number('hearts'), 'state': game.number('current_state')}
 
 
+def trail_stats(game):
+    names = 'x y vx vy cam face floor grip grace buffer flap dash cooldown safe_x safe_y shield frame falls nuts gems crushed lives taken'
+    data = ct.string_at(game.address(game.labels['runner'], 92), 92)
+    stats = dict(zip(names.split(), struct.unpack('<23i', data)))
+    require(stats['frame'] == game.number('frame_counter'), 'Stale delivery symbols')
+    return stats
+
+
+# Button recordings. Each tuple gives duration, jump hold and optional second press.
+# Left/right movement, ladder grips, lift contacts and cargo must happen in the ROM.
+ROUTE_INPUTS = (
+    [(82,), (62, 32), (33, 30), (52, 32), (65, 32), (82,), (75, 32, 41),
+     (74, 32), (38, 31), (66, 32), (116, 32)],
+    [(54,), (8, 0, 0, None), (51, 0, 0, UP), (93,), (47, 32), (51, 0, 0, UP),
+     (48,), (55, 32), (53,), (73, 32, 34), (34,), (65, 32), (19,), (88, 32, 36),
+     (67, 32), (54,), (98,)],
+    [(23,), (90, 15, 43), (28,), (2,), (51, 15), (68, 15), (9,), (74, 15),
+     (8,), (57, 35), (47, 15), (85,), (64,), (11,), (53, 35), (10,), (44, 35),
+     (62, 15), (54,), (64, 15)]
+)
+
+
+def play_delivery(game, index, out):
+    ladders, floors = set(), set()
+    maximum = 0
+    start = game.number('missed_frames')
+    prefix = f'route-{index+1}'
+    last = trail_stats(game)
+    for duration, *options in ROUTE_INPUTS[index]:
+        hold, second, direction = options + [0, 0, RIGHT][len(options):]
+        for i in range(duration):
+            if game.number('current_state') != PLAY:
+                break
+            keys = [] if direction is None else [direction]
+            if i < hold or second and second <= i < second+20:
+                keys.append(A)
+            game.run(1, *keys)
+            p = trail_stats(game)
+            if p['grip'] >= 0:
+                ladders.add(p['grip'])
+            floors.add(p['floor'])
+            maximum = max(maximum, abs(p['cam'] - last['cam']))
+            if p['frame'] in (55, 151, 420):
+                game.screenshot(out / f"{prefix}-{p['frame']}.ppm")
+            if last['x'] < (1180, 1310, 1500)[index]*256 <= p['x']:
+                game.screenshot(out / f'{prefix}-finish.ppm')
+            last = p
+    game.run(6)
+    require(game.number('current_state') == OVER and last['lives'] == 3 and not last['falls'], (index, last))
+    require(last['x'] // 256 >= (1233, 1361, 1553)[index], 'Ended before mailbox')
+    require(0 < maximum <= 2 and game.number('missed_frames') == start, (maximum, start, game.number('missed_frames')))
+    if index == 1:
+        require(last['nuts'] >= 12 and {0, 1} <= ladders, ('Orchard circuit', last, ladders))
+    else:
+        require(last['gems'] == (3 if index == 0 else 7), 'Missing gem')
+    if index == 2:
+        require({2, 5, 8} <= floors, ('Moving lifts missed', floors))
+    return dict(frames=last['frame'], acorns=last['nuts'], gems=last['gems'].bit_count(),
+                hearts=last['lives'], falls=last['falls'], peakCameraStep=maximum, ladders=len(ladders))
+
+
 def deliveries(game, out, original):
+    # A previous flight score may unlock a route but cannot outrank a new run.
+    legacy = bytearray(original)
+    data = struct.pack('<IHHIII', 0x42575331, 3, 1, 9000, 8000, 7000)
+    legacy[384:408] = data + struct.pack('<I', zlib.crc32(data))
+    game.power_cycle(bytes(legacy))
+    game.tap(A)
+    require(game.number('route_index') == 0)
+    game.tap(LEFT)
+    require(game.number('route_index') == 2 and game.number('deliveries') == 0)
+    game.tap(A)
+    game.run(55, RIGHT)
+    require(game.number('hearts') == 2, 'Spikes did not hurt exactly once')
+    game.tap(START)
+    game.tap(B)
+    require(game.number('current_state') == TITLE and game.save() == bytes(legacy))
+
+    game.power_cycle(original)
+    game.tap(A)
+    game.tap(A)
+    game.run(200, A)
+    require(trail_stats(game)['x'] == 32*256, 'Holding A advanced the route')
+    game.run(130, RIGHT)
+    require(trail_stats(game)['falls'] and game.number('hearts') == 3, 'Fall recovery failed')
+    game.run(24, LEFT)
+    before = trail_stats(game)['x']
+    game.run(7, LEFT, B)
+    require(trail_stats(game)['dash'] and before - trail_stats(game)['x'] > 14*256)
+    game.tap(START)
+    frozen = trail_stats(game)
+    game.run(30, RIGHT)
+    require(game.number('current_state') == PAUSE and frozen == trail_stats(game))
+    game.tap(B)
+    require(game.number('current_state') == TITLE and game.save() == original)
+
     game.power_cycle(original)
     game.tap(A)
     evidence = []
-    for index, goal in enumerate([6, 8, 10]):
+    for index in range(3):
         require(game.number('current_state') == READY and game.number('route_index') == index)
         game.run(5)
         game.screenshot(out / f'route-{index+1}-ready.ppm')
         game.tap(A)
-        if index == 1:
-            # Coasting through open air cannot complete the pickup contract.
-            game.run(1100)
-            require(game.number('current_state') == OVER and game.number('acorn_score') == 0)
-            require(game.save() == previous, 'Failed delivery changed records')
-            game.tap(A)
-            require(game.number('route_index') == index)
-            game.tap(A)
-        motion = []
-        for frame in range(1800):
-            if game.number('current_state') != PLAY:
-                break
-            if frame == 190:
-                game.screenshot(out / f'route-{index+1}-play.ppm')
-            if game.number('passed_count') == goal-1 and 196 <= game.gate_list()[-1][0] < 198:
-                game.screenshot(out / f'route-{index+1}-finish.ppm')
-            before = game.number('distance')
-            pilot(game, None, 1)
-            motion.append(game.number('distance') - before)
-        require(game.number('current_state') == OVER and game.number('passed_count') == goal, (index,frame))
-        require(game.number('hearts') > 0 and (index != 1 or game.number('acorn_score') >= 75))
-        require(max(motion) == 8192 and min(motion) >= 0 and all(d in (0,8192) for d in motion))
-        game.run(6)
+        game.run(1)
+        require(game.number('current_state') == PLAY and game.number('missed_frames') == 0)
+        evidence.append(play_delivery(game, index, out))
         game.screenshot(out / f'route-{index+1}-end.ppm')
         require((out / f'route-{index+1}-finish.ppm').is_file(), 'No finish approach')
         previous = game.save()
-        require(previous[:384] == original[:384], 'Sprint records changed')
-        offset = 384 + 32 * (index % 2)
+        require(previous[:448] == original[:448], 'Sprint or legacy records changed')
+        offset = 448 + 32 * (index % 2)
         record = previous[offset:offset + 24]
         require(zlib.crc32(record[:-4]) == struct.unpack_from('<I',record,20)[0])
         require(struct.unpack_from('<I',record,8 + 4 * index)[0] == game.number('score') > 0)
-        evidence.append(dict(goal=goal, frames=game.number('frame_counter'), stopped=motion.count(0),
-                             acorns=game.number('acorn_score')//25, hearts=game.number('hearts')))
         if index < 2:
             game.tap(A)
     game.power_cycle(previous)
@@ -308,12 +381,12 @@ def deliveries(game, out, original):
     game.tap(LEFT)
     require(game.number('route_index') == 0)
     damaged = bytearray(previous)
-    damaged[384] ^= 1
+    damaged[448] ^= 1
     game.power_cycle(bytes(damaged))
     require(struct.unpack('<III',ct.string_at(game.address(game.labels['deliveries'],12),12))[2] == 0)
     game.tap(A)
     require(game.number('route_index') == 2, 'Prior valid journal lost')
-    damaged[416] ^= 1
+    damaged[480] ^= 1
     game.power_cycle(bytes(damaged))
     game.tap(A)
     require(game.number('route_index') == 0)

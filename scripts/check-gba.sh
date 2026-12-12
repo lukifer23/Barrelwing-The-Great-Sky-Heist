@@ -8,6 +8,8 @@ npm run rom:gba
 (cd artifacts/handheld && sha256sum -c barrelwing-sky-sprint.gba.sha256)
 out=$(mktemp -d artifacts/gba-emulator-XXXXXXXX)
 echo "$out"
+"${CXX:-c++}" -std=c++20 -Ihandheld/gba/include tests/tekko-deliveries.cpp -o "$out/check-deliveries"
+"$out/check-deliveries"
 cp artifacts/handheld/barrelwing-sky-sprint.* "$out/"
 python3 -O scripts/validate-gba.py --core "$core" --nm "$nm" --rom "$out/barrelwing-sky-sprint.gba" --elf "$out/barrelwing-sky-sprint.elf" --out "$out"
 node --import tsx scripts/verify-sprint-replay.ts "$out/replay.json"

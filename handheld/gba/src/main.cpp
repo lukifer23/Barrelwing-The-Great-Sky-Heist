@@ -33,6 +33,13 @@
 #include "challenge.hpp"
 #include "course.hpp"
 #include "save.hpp"
+#include "trail.hpp"
+#include "bn_regular_bg_items_canopy.h"
+#include "bn_regular_bg_items_orchard.h"
+#include "bn_regular_bg_items_foundry.h"
+#include "bn_sprite_items_ledges.h"
+#include "bn_sprite_items_barrel.h"
+#include "bn_sprite_items_gem_blue.h"
 #include "barrelwing_assets.hpp"
 
 namespace
@@ -101,19 +108,12 @@ namespace
     int class_index = 0;
     enum mode { delivery, classic, gale, practice, family };
     int selection = delivery;
-    struct route
-    {
-        const char* name;
-        const char* mission;
-        int length;
-        int spacing;
-        int centers[10];
-    };
-    constexpr route routes[] = {
-        { "1  CANOPY POST", "FLY SIX GAPS TO THE POSTBOX", 6, 244, {160, 132, 112, 146, 168, 140} },
-        { "2  ORCHARD RUN", "CATCH 3 ACORNS FOR THE CREW", 8, 208, {154, 180, 164, 124, 94, 132, 175, 148} },
-        { "3  STORM EXPRESS", "DODGE SPIKES TO DELIVER THE MAIL", 10, 202, {168, 132, 105, 140, 168, 122, 100, 133, 162, 120} }
-    };
+    using mail::routes;
+    mail::trail runner;
+    bool route_scenery = false;
+    int surface_frames[24] = {};
+    bn::vector<bn::sprite_ptr,24> surfaces;
+    bn::vector<bn::sprite_ptr,3> jewels, drums;
     delivery_log deliveries;
     int route_index = 0;
     bool on_route = false;
@@ -121,9 +121,15 @@ namespace
     bool record_failed = false;
     bool pending_route_save = false;
 
+    int previous_unlock = 0;
+    int next_route()
+    {
+        return !deliveries.best[0] ? 0 : !deliveries.best[1] ? 1 : 2;
+    }
+
     int unlocked_route()
     {
-        return deliveries.best[1] ? 2 : deliveries.best[0] ? 1 : 0;
+        return previous_unlock > next_route() ? previous_unlock : next_route();
     }
     bool training = false;
     bool repeat_armed = false;
@@ -196,8 +202,6 @@ namespace
 
     int scroll_speed()
     {
-        // One GBA pixel per update. Spacing sets the pace of each delivery.
-        if(on_route) return 120;
         if(training) return 55;
         // Keep authored gate spacing while giving Classic a longer runway.
         const int ramp = 62 + elapsed_ms / 150;
@@ -215,6 +219,17 @@ namespace
 
     void hide_all_game_sprites()
     {
+        if(route_scenery)
+        {
+            route_scenery=false;
+            surfaces.clear();
+            jewels.clear();
+            drums.clear();
+            pip->set_horizontal_flip(false);
+            sky_bg->set_item(bn::regular_bg_items::bg_storm_sky);
+            for(auto* layer:{&tree_bg,&mid_bg,&cloud_bg}) (*layer)->set_visible(true);
+            for(int i=0;i<3;++i) heart_sprites[i].set_position(-14+i*14,-61);
+        }
         postbox->set_visible(false);
         pip->set_visible(false);
         for(int i = 0; i < gate_pool; ++i)
@@ -292,9 +307,9 @@ namespace
         }
         if(selection == delivery)
         {
-            if(deliveries.best[2]) write_text("3 / 3 COMPLETE   CHOOSE ROUTE", 44);
-            else if(!unlocked_route()) write_text("START HERE   /   3 SHORT ROUTES", 44);
-            else write_text("CONTINUE ROUTE " + bn::to_string<48>(unlocked_route() + 1) + " / 3", 44);
+            if(next_route() == 2 && deliveries.best[2]) write_text("3 / 3 COMPLETE   CHOOSE ROUTE", 44);
+            else if(!next_route()) write_text("START HERE   /   3 SHORT ROUTES", 44);
+            else write_text("CONTINUE ROUTE " + bn::to_string<48>(next_route() + 1) + " / 3", 44);
         }
         else if(selection == classic) write_text("3 HEARTS   BEST " + bn::to_string<48>(saved.classic_best), 44);
         else if(selection == gale) write_text("FAST / 1 HEART   BEST " + bn::to_string<48>(saved.gale_best), 44);
@@ -329,18 +344,45 @@ namespace
         }
     }
 
+    void prepare_scenery()
+    {
+        route_scenery=true;
+        for(auto* layer:{&tree_bg,&mid_bg,&cloud_bg}) (*layer)->set_visible(false);
+        if(route_index==0) sky_bg->set_item(bn::regular_bg_items::canopy);
+        else if(route_index==1) sky_bg->set_item(bn::regular_bg_items::orchard);
+        else sky_bg->set_item(bn::regular_bg_items::foundry);
+        if(!surfaces.empty()) return;
+        for(int i=0;i<24;++i)
+        {
+            surface_frames[i]=route_index;
+            surfaces.push_back(bn::sprite_items::ledges.create_sprite(0,0,route_index));
+            surfaces.back().set_bg_priority(1);
+            surfaces.back().set_visible(false);
+        }
+        for(int i=0;i<3;++i)
+        {
+            jewels.push_back(bn::sprite_items::gem_blue.create_sprite(0,0));
+            drums.push_back(bn::sprite_items::barrel.create_sprite(0,0));
+            jewels.back().set_bg_priority(0);
+            jewels.back().set_visible(false);
+            drums.back().set_bg_priority(0);
+            drums.back().set_visible(false);
+        }
+    }
+
     void render_ready()
     {
         text_sprites.clear();
         text_generator.set_center_alignment();
         if(on_route)
         {
+            prepare_scenery();
             highlight(routes[route_index].name, -43);
             write_text(routes[route_index].mission, -26);
-            write_text("HOLD A TO CLIMB / RELEASE TO DROP", -8);
+            write_text("DPAD MOVE  A JUMP / FLAP  B DASH", -8);
             if(unlocked_route()) write_text("LEFT / RIGHT  CHANGE ROUTE", 10);
-            else write_text("PILLARS ARE SAFE", 10);
-            highlight("A  FLY   B  BACK", 28);
+            else write_text("TAP A AGAIN IN THE AIR", 10);
+            highlight("A  START   B  BACK", 28);
             return;
         }
         highlight(training ? "PRACTICE" : current_class.label, -42);
@@ -356,6 +398,7 @@ namespace
         text_sprites.clear();
         text_generator.set_center_alignment();
         highlight("PAUSED", -40);
+        if(on_route) write_text(routes[route_index].mission, -20);
         write_text("A / START  RESUME", 0);
         write_text("B  QUIT TO TITLE", 18);
         highlight("TEKKO EXIT  SELECT + START", 48);
@@ -369,8 +412,8 @@ namespace
         {
             write_text(routes[route_index].name, -66);
             highlight(delivered ? (route_index == 2 ? "ALL MAIL DELIVERED!" : "DELIVERY COMPLETE!") :
-                      (hearts ? "NEED 3 ACORNS" : "OUT OF HEARTS"), -46);
-            write_text("ACORNS " + bn::to_string<48>(acorn_score / 25), -25);
+                      "OUT OF HEARTS", -46);
+            write_text("ACORNS " + bn::to_string<48>(runner.nuts) + "   FALLS " + bn::to_string<48>(runner.falls), -25);
             write_text("SCORE " + bn::to_string<48>(score), -8);
             if(record_failed) write_text("SAVE FAILED", 10);
             else write_text("ROUTE BEST " + bn::to_string<48>(current_best()), 10);
@@ -405,15 +448,27 @@ namespace
         }
         if(on_route)
         {
-            text_generator.generate(-112, -72, "MAIL " + bn::to_string<48>(route_index + 1) + " / 3", text_sprites);
+            const auto& level=routes[route_index];
+            const int amount=runner.cargo(level);
+            const auto target=runner.next(level);
+            const int dx=target.x-runner.px();
+            const char* direction=dx<-9?"<":dx>9?">":target.y<runner.py()-12?"JUMP":"DOWN";
+            text_generator.generate(-74,-71,bn::string<48>(level.job)+" "+bn::to_string<48>(amount)+"/"+
+                                    bn::to_string<48>(level.quota),text_sprites);
             text_generator.set_right_alignment();
-            text_generator.generate(112, -72, bn::to_string<48>(passed_count) + " / " +
-                                    bn::to_string<48>(routes[route_index].length), text_sprites);
+            text_generator.generate(112,-71,bn::string<48>(amount>=level.quota?"POSTBOX ":"NEXT ")+direction,text_sprites);
             text_generator.set_center_alignment();
-            if(invulnerable_ms) highlight("SPIKE!", -72);
-            else if(route_index == 1 && acorn_score < 75)
-                highlight("NEED " + bn::to_string<48>(3 - acorn_score / 25), -72);
-            else write_text("ACORNS " + bn::to_string<48>(acorn_score / 25), -72);
+            if(runner.shield>55) highlight(runner.shield>70?"OUCH!":"BACK IN PLAY",62);
+            else if(runner.px()<140 && runner.tick<230)
+            {
+                if(route_index==0) highlight("RIGHT TO RUN   A TO JUMP",70);
+                if(route_index==1) highlight("UP / DOWN  CLIMB LADDERS",70);
+                if(route_index==2) highlight("JUMP SPIKES   B DASH BARRELS",70);
+            }
+            else if(runner.px()>level.width-100 && amount<level.quota) highlight("GO BACK FOR MISSING CARGO",70);
+            else if(runner.grip>=0) highlight("A  JUMP OFF",70);
+            else if(runner.floor<0 && runner.flap && runner.py()>137) highlight("A  FLAP",62);
+            else if(runner.cooldown>0) write_text("DASH CHARGING",70);
             return;
         }
         text_generator.generate(-112, -72, "SCORE " + bn::to_string<48>(score), text_sprites);
@@ -478,29 +533,7 @@ namespace
         {
             return;
         }
-        course_gate next;
-        if(on_route)
-        {
-            const route& plan = routes[route_index];
-            next.x = 552 + spawned_count * plan.spacing;
-            next.gap_y = plan.centers[spawned_count];
-            next.gap_h = route_index == 0 ? 124 : 100;
-            next.has_acorns = true;
-            for(int i = 0; i < 3; ++i) next.acorn_y[i] = next.gap_y + (i - 1) * 8;
-            // Orchard is open air. The acorn trails are the objectives.
-            if(route_index == 1)
-            {
-                next.gap_y = course_height / 2;
-                next.gap_h = course_height;
-            }
-            else if(route_index == 0 && spawned_count < 2)
-            {
-                // Start with two low hurdles and no overhead pillars.
-                next.gap_h = (next.gap_y + 60) & ~1;
-                next.gap_y = next.gap_h / 2;
-            }
-        }
-        else next = sprint_course.next(speed_for_elapsed(), elapsed_ms, current_class.gap_min, current_class.gap_max);
+        const course_gate next = sprint_course.next(speed_for_elapsed(), elapsed_ms, current_class.gap_min, current_class.gap_max);
         gate_runtime& gate = gates[gate_count++];
         gate.x = bn::fixed(next.x) - distance;
         gate.gap_y = next.gap_y;
@@ -508,8 +541,7 @@ namespace
         gate.has_acorns = next.has_acorns;
         gate.passed = false;
         gate.spike_hit = false;
-        gate.spikes = on_route ? route_index == 2 && spawned_count % 2 == 0 :
-                                  !training && spawned_count % 3 == 1;
+        gate.spikes = !training && spawned_count % 3 == 1;
         ++spawned_count;
         for(int i = 0; i < 3; ++i)
         {
@@ -522,9 +554,7 @@ namespace
     {
         while(gate_count < gate_pool)
         {
-            if(on_route && spawned_count >= routes[route_index].length) break;
-            const int next = on_route ? 552 + spawned_count * routes[route_index].spacing : sprint_course.next_x();
-            if(bn::fixed(next) - distance > 580) break;
+            if(bn::fixed(sprint_course.next_x()) - distance > 580) break;
             spawn_gate();
         }
     }
@@ -548,12 +578,6 @@ namespace
 
     void update_gate_visuals()
     {
-        if(on_route && gate_count && spawned_count == routes[route_index].length)
-        {
-            const gate_runtime& last = gates[gate_count - 1];
-            postbox->set_position(screen_x(last.x), screen_y(last.gap_y));
-            postbox->set_visible(last.x < 496);
-        }
         for(int i = 0; i < gate_pool; ++i)
         {
             if(i >= gate_count)
@@ -644,8 +668,7 @@ namespace
         bn::music::stop();
         if(on_route)
         {
-            delivered = hearts > 0 && passed_count == routes[route_index].length &&
-                        (route_index != 1 || acorn_score >= 75);
+            delivered = runner.arrived;
             if(delivered)
             {
                 score += hearts * 100;
@@ -809,9 +832,8 @@ namespace
                         continue;
                     }
                     const int acorn_x = (gate.x - 30 - j * 22).round_integer();
-                    const int reach = on_route ? 10 : 0;
-                    if(acorn_x > 100 && acorn_x < 124 && gate.acorn_y[j] > player_int_y - 26 - reach &&
-                       gate.acorn_y[j] < player_int_y + 2 + reach)
+                    if(acorn_x > 100 && acorn_x < 124 && gate.acorn_y[j] > player_int_y - 26 &&
+                       gate.acorn_y[j] < player_int_y + 2)
                     {
                         gate.taken[j] = true;
                         acorn_score += 25;
@@ -823,11 +845,6 @@ namespace
         remove_offscreen_gates();
         ensure_gates();
         score = distance.round_integer() / 6 + acorn_score;
-        if(on_route && passed_count == routes[route_index].length)
-        {
-            finish_run();
-            return;
-        }
         pip->set_position(screen_x(bn::fixed(player_x)), screen_y(player_int_y) - assets::pip_feet_from_center * 3 / 4);
         pip->set_visible(true);
         if(elapsed_ms - last_flap_ms < 140)
@@ -955,7 +972,7 @@ namespace
         const bool confirm = bn::keypad::a_pressed() || bn::keypad::start_pressed();
         if(confirm && selection != family)
         {
-            if(selection == delivery) route_index = unlocked_route();
+            if(selection == delivery) route_index = next_route();
             class_index = selection == gale ? 1 : 0;
             begin_normal();
         }
@@ -977,6 +994,96 @@ namespace
         render_title();
     }
 
+    void show_trail()
+    {
+        const mail::plan& level=routes[route_index];
+        const int cam=runner.camera;
+        sky_bg->set_x(-cam/6);
+        int used=0;
+        auto tile=[&](int left,int top,int frame)
+        {
+            if(left+32<=cam || left>=cam+240) return;
+            auto& sprite=surfaces[used];
+            if(surface_frames[used]!=frame)
+            {
+                sprite.set_tiles(bn::sprite_items::ledges.tiles_item(),frame);
+                surface_frames[used]=frame;
+            }
+            ++used;
+            sprite.set_position(left+16-cam-120,top+8-80);
+            sprite.set_visible(true);
+        };
+        for(int i=0;i<level.count;++i)
+        {
+            auto g=level.ground[i];
+            for(int j=0;j<g.tiles;++j)
+                tile(g.x+j*32,runner.surface(g),g.lift?3:route_index);
+        }
+        for(auto l:level.ladders)
+            if(l.x) for(int j=0;j<4;++j) tile(l.x-16,l.y+16*j,4);
+        while(used<surfaces.size()) surfaces[used++].set_visible(false);
+
+        auto place=[&](bn::sprite_ptr& sprite, mail::point p,int dy,bool show)
+        {
+            bool visible=p.x && show && p.x>cam-10 && p.x<cam+250;
+            sprite.set_visible(visible);
+            if(visible) sprite.set_position(p.x-cam-120,p.y-80+dy);
+        };
+        for(int i=0;i<24;++i)
+            place(acorn_sprites[i],level.nuts[i],0,!(runner.taken&(1u<<i)));
+        for(int i=0;i<3;++i)
+        {
+            place(jewels[i],level.gems[i],mail::trail::wave(runner.tick/6,4)-2,!(runner.gems&(1<<i)));
+            auto b=level.barrels[i];
+            if(b.left) place(drums[i],{runner.barrel_x(b),b.y},0,!(runner.crushed&(1<<i)));
+        }
+        for(int i=0;i<5;++i) place(spike_sprites[i],level.spikes[i],-5,true);
+        place(*postbox,level.box,-9,true);
+        pip->set_position(runner.px()-cam-120,runner.py()-90);
+        pip->set_horizontal_flip(runner.facing<0);
+        pip->set_visible(!runner.shield || (runner.shield/4)%2==0);
+        const int anim=runner.hit?18:runner.dash?15:runner.grip>=0?(runner.tick/6)%8:
+            runner.floor<0?(runner.vy<0?14:16):runner.vx?8+(runner.tick/4)%6:(runner.tick/9)%8;
+        pip->set_tiles(bn::sprite_items::pip.tiles_item(),anim);
+    }
+
+    void start_trail()
+    {
+        const mail::plan& plan=routes[route_index];
+        runner.start(plan);
+        pip->set_scale(1);
+        for(int i=0;i<3;++i) heart_sprites[i].set_position(-111+i*12,-71);
+        show_trail();
+        render_hud();
+    }
+
+    void advance_trail()
+    {
+        const auto& level=routes[route_index];
+        int dx=int(bn::keypad::right_held())-int(bn::keypad::left_held());
+        int dy=int(bn::keypad::down_held())-int(bn::keypad::up_held());
+        runner.step(level,{dx,dy,bn::keypad::a_pressed(),bn::keypad::a_held(),bn::keypad::b_pressed()});
+        frame_counter=runner.tick;
+        hearts=runner.lives;
+        acorn_score=runner.nuts*25;
+        if(runner.hit || runner.lost) bn::sound_items::hurt.play(0.45);
+        else if(runner.pickup) bn::sound_items::coin.play(0.4);
+        else if(runner.jumped) bn::sound_items::flap.play(0.35);
+        else if(runner.cooldown==48) bn::sound_items::ui_confirm.play(0.25);
+        if(!hearts || runner.arrived)
+        {
+            score=500+acorn_score+100*runner.cargo(level);
+            finish_run();
+            return;
+        }
+        show_trail();
+        if(runner.pickup || runner.hit || runner.lost || runner.tick%8==0)
+        {
+            refresh_heart_visibility();
+            render_hud();
+        }
+    }
+
     void handle_ready()
     {
         if(on_route && (bn::keypad::left_pressed() || bn::keypad::right_pressed()))
@@ -995,6 +1102,7 @@ namespace
         {
             current_state = state::playing;
             text_sprites.clear();
+            if(on_route) { start_trail(); return; }
             pip->set_scale(bn::fixed(0.75));
             ensure_gates();
             update_playing(bn::keypad::a_pressed());
@@ -1012,7 +1120,8 @@ namespace
             render_pause();
             return;
         }
-        update_playing(bn::keypad::a_pressed());
+        if(on_route) advance_trail();
+        else update_playing(bn::keypad::a_pressed());
     }
 
     void handle_paused()
@@ -1054,6 +1163,7 @@ int main()
     bn::bg_palettes::set_transparent_color(bn::color(0, 0, 0));
     saved = load_save();
     deliveries = load_deliveries();
+    previous_unlock = flight_unlock();
     current_class = classes[0];
 
     pip = bn::sprite_items::pip.create_sprite(0, 0);

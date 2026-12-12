@@ -29,6 +29,7 @@ namespace barrelwing
     {
         uint32_t best[3] = {};
     };
+    int flight_unlock();
     delivery_log load_deliveries();
     bool commit_deliveries(const delivery_log& log);
     save_data load_save();
