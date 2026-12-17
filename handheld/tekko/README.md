@@ -1,8 +1,8 @@
 # Barrelwing home for goodluckOS 0.1.0
 
-The current [native campaign](../../docs/NATIVE_PORT.md) and Sky Sprint share a single Barrelwing entry when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
+All four [native modes](../../docs/NATIVE_PORT.md) share a single Barrelwing entry when the optional native bundle is installed. An additional local cartridge stays available. Without the bundle the existing GBA home remains the fallback.
 
-A on Barrelwing launches the native title. Choose Campaign, Sky Sprint or Family Challenge, then a profile. B at the title returns home. On the Games page press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
+A on Barrelwing launches the native title. Choose Campaign, Sky Sprint, Family Challenge or Barrel Brawl, then a profile. B at the title returns home. On the Games page press Down to move through games to Settings. Left and Right select Tools or Power on the bottom row. B returns to the first game. A confirms. Power requires a second press after releasing the button. Tools opens Puppy. Use Start and Save and Exit in the native campaign. In mGBA use Select + Start to exit. The home uses the supplied pixel fonts and app icon.
 
 ## Build on Omarchy
 
@@ -11,8 +11,10 @@ Use the private goodluckOS 0.1.0 A23 filesystem to supply copies of libSDL2-2.0.
 ```sh
 uv pip install --target artifacts/tekko-tools/python ziglang==0.14.1 'fonttools[woff]==4.60.1'
 bash tests/tekko-home.sh
-bash handheld/tekko/build.sh
+bash handheld/tekko/build-campaign.sh
 ```
+
+The game build runs the host checks and produces a standalone `bw-campaign` under a fresh `artifacts/tekko-native-*` directory. It also builds the optional home bundle. Use `bash handheld/tekko/build.sh` for the home alone. For a console with a shared game library, keep its launcher and follow [the update and recovery guide](../../docs/NATIVE_PORT.md#installation-and-recovery).
 
 Set TEKKO_SECOND_TITLE to the local display name at build time. The second entry appears only when a nonempty roms/gba/library-2.gba is present. Its save basename is separate. Keep local titles, cartridge files and generated previews outside version control.
 

@@ -28,7 +28,7 @@ std::uint32_t digest(std::string_view bytes) {
 
 std::string encode(const Save& save) {
     std::ostringstream data;
-    data << save.revision << ' ' << save.selected << '\n';
+    data << save.revision << ' ' << save.selected << ' ' << save.swapAttack << ' ' << save.showFps << '\n';
     for (const auto& profile : save.profiles) {
         data << profile.bestScore << ' ' << profile.run.has_value() << ' ' << profile.bridgeUnlocked << ' ' << profile.bridgeBest << '\n';
         data << profile.records.size();
@@ -37,6 +37,9 @@ std::string encode(const Save& save) {
         data << profile.sprintBest[0] << ' ' << profile.sprintBest[1] << ' ' << profile.family.size();
         for(auto [key,score]:profile.family) data << ' ' << key << ' ' << score;
         data << '\n';
+        const auto& s=profile.setup;
+        data << s.player << ' ' << s.cpu << ' ' << s.arena << ' ' << s.difficulty << ' ' << s.race << ' '
+             << profile.wins << ' ' << profile.losses << ' ' << profile.kos << ' ' << profile.streak << ' ' << profile.bestStreak << '\n';
         if (!profile.run) continue;
         const auto& r = *profile.run;
         data << r.stageId << ' ' << r.checkpoint << ' ' << r.lives << ' ' << r.hearts << ' ' << r.coins << ' '
@@ -48,7 +51,7 @@ std::string encode(const Save& save) {
         }
     }
     const std::string contents = data.str();
-    return "BWN4 " + std::to_string(digest(contents)) + '\n' + contents;
+    return "BWN5 " + std::to_string(digest(contents)) + '\n' + contents;
 }
 
 std::optional<Save> read(const std::filesystem::path& path) {
@@ -58,7 +61,7 @@ std::optional<Save> read(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     std::string magic;
     std::uint32_t expected;
-    if (!(file >> magic >> expected) || (magic != "BWN1" && magic != "BWN2" && magic != "BWN3" && magic != "BWN4") || file.get() != '\n') return std::nullopt;
+    if (!(file >> magic >> expected) || (magic != "BWN1" && magic != "BWN2" && magic != "BWN3" && magic != "BWN4" && magic != "BWN5") || file.get() != '\n') return std::nullopt;
     const bool legacy = magic == "BWN1";
     const std::string contents((std::istreambuf_iterator<char>(file)), {});
     if (digest(contents) != expected) return std::nullopt;
@@ -66,12 +69,16 @@ std::optional<Save> read(const std::filesystem::path& path) {
     if (contents.find('-') != std::string::npos) return std::nullopt;
     Save save;
     if (!(data >> save.revision >> save.selected) || save.revision == 0 || save.revision == UINT64_MAX || save.selected < 0 || save.selected >= 3) return std::nullopt;
+    const bool brawl=magic=="BWN5";
+    const bool sprint=brawl || magic=="BWN4";
+    const bool drift=sprint || magic=="BWN3";
+    if(brawl && !(data>>save.swapAttack>>save.showFps)) return std::nullopt;
     for (auto& profile : save.profiles) {
         bool hasRun = false;
         if (!(data >> profile.bestScore >> hasRun) || profile.bestScore < 0 || profile.bestScore > 1000000000) return std::nullopt;
         if (!legacy && (!(data >> profile.bridgeUnlocked >> profile.bridgeBest) || profile.bridgeBest < 0 || profile.bridgeBest > 1000000000)) return std::nullopt;
         if (legacy) profile.bridgeUnlocked = profile.bestScore > 0;
-        if(magic=="BWN3" || magic=="BWN4") {
+        if(drift) {
             unsigned n;
             if(!(data>>n) || n>std::size(content::stages)) return std::nullopt;
             for(unsigned i=0;i<n;++i) {
@@ -81,7 +88,7 @@ std::optional<Save> read(const std::filesystem::path& path) {
                    !profile.records.emplace(id,score).second) return std::nullopt;
             }
         }
-        if(magic=="BWN4") {
+        if(sprint) {
             for(auto& best:profile.sprintBest)
                 if(!(data>>best) || best<0 || best>1000000000) return std::nullopt;
             unsigned count;
@@ -93,12 +100,19 @@ std::optional<Save> read(const std::filesystem::path& path) {
                 profile.recordCourse(key,score);
             }
         }
+        if(brawl) {
+            auto& s=profile.setup;
+            if(!(data>>s.player>>s.cpu>>s.arena>>s.difficulty>>s.race) || !s.valid()) return std::nullopt;
+            for(auto value:{&profile.wins,&profile.losses,&profile.kos,&profile.streak,&profile.bestStreak})
+                if(!(data>>*value) || *value<0 || *value>1000000000) return std::nullopt;
+            if(profile.streak>profile.bestStreak || profile.bestStreak>profile.wins) return std::nullopt;
+        }
         if (!hasRun) continue;
         auto& r = profile.run.emplace();
         if (!legacy && !(data >> r.stageId)) return std::nullopt;
         const auto stage = std::ranges::find(content::stages, r.stageId, &StageData::id);
         if (stage == std::end(content::stages)) return std::nullopt;
-        if(r.stageId==3 && ((magic!="BWN3" && magic!="BWN4") || !profile.bridgeBest)) return std::nullopt;
+        if(r.stageId==3 && (!drift || !profile.bridgeBest)) return std::nullopt;
         const auto objects = stage->objects;
         if (!(data >> r.checkpoint >> r.lives >> r.hearts >> r.coins >> r.score >> r.deaths >> r.ticks)
             || r.lives > 1000 || r.coins > 1000000 || r.score > 1000000000 || r.deaths > 1000000 || r.ticks > 2000000000 || r.lives < 1 || r.hearts < 1 || r.hearts > 3 || r.coins < 0 || r.score < 0 || r.deaths < 0) return std::nullopt;
@@ -142,7 +156,7 @@ bool protectedSlot(const std::filesystem::path& path) {
     std::string header;
     file.width(16);
     file >> header;
-    return file.bad() || (header.starts_with("BWN") && header != "BWN1" && header != "BWN2" && header != "BWN3" && header != "BWN4");
+    return file.bad() || (header.starts_with("BWN") && header != "BWN1" && header != "BWN2" && header != "BWN3" && header != "BWN4" && header != "BWN5");
 }
 
 bool write(const std::filesystem::path& directory, int slot, const Save& save) {
@@ -228,6 +242,7 @@ void Journal::enqueue() {
         std::lock_guard lock(mutex);
         ++save.revision;
         pending = save;
+        pendingWrite = true;
     }
     changed.notify_one();
 }
@@ -253,6 +268,7 @@ void Journal::writeLoop() {
         lock.lock();
         if (succeeded) committed = snapshot.revision;
         writing = false;
+        pendingWrite = pending.has_value();
         changed.notify_all();
     }
 }

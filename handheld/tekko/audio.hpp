@@ -11,13 +11,12 @@ class Audio {
     bool muted = false;
 
     static Clip load(const Path& file) {
-        std::ifstream input(file, std::ios::binary | std::ios::ate);
-        const auto bytes = input.tellg();
+        const auto input = resource(file.filename().string());
+        const auto bytes = input.size();
         if (bytes <= 0 || bytes > 8*1024*1024 || bytes % 2) throw std::runtime_error("Invalid music file");
         Clip clip;
         clip.samples.resize(size_t(bytes)/2);
-        input.seekg(0);
-        if (!input.read(reinterpret_cast<char*>(clip.samples.data()), bytes)) throw std::runtime_error("Short music file");
+        SDL_memcpy(clip.samples.data(), input.data(), bytes);
         return clip;
     }
     static void render(void* user, Uint8* buffer, int bytes) {
@@ -41,7 +40,8 @@ public:
             Uint8* data = nullptr;
             Uint32 bytes = 0;
             auto file = dir / (std::string(content::cues[i]) + ".wav");
-            check(SDL_LoadWAV(file.c_str(), &spec, &data, &bytes), "Load cue");
+            const auto waveBytes = resource(file.filename().string());
+            check(SDL_LoadWAV_RW(SDL_RWFromConstMem(waveBytes.data(), int(waveBytes.size())), 1, &spec, &data, &bytes), "Load cue");
             std::unique_ptr<Uint8, decltype(&SDL_FreeWAV)> wave(data, SDL_FreeWAV);
             check(spec.channels == 1 && spec.freq == 22050 && spec.format == AUDIO_S16LSB && bytes && !(bytes%2), "Expected mono S16 cue");
             auto& fx = effects[i];

@@ -1,10 +1,10 @@
 # Barrelwing handheld builds
 
-## Campaign and Sky Sprint
+## Tekko One native game
 
-The [native campaign](NATIVE_PORT.md) runs Acorn Trail and Barrel Bridge. The following three routes belong to the separate Sky Sprint entry.
+The [single native game](NATIVE_PORT.md) includes Campaign, Sky Sprint, Family Challenge and Barrel Brawl. Campaign runs Acorn Trail, Barrel Bridge and Cloudvine Drift. All four modes share the title screen, profiles and scoreboard. The optional GBA cartridge uses its own saves and routes.
 
-## Tekko route progression
+## GBA route progression
 
 Select Deliveries and press A to start. Left and Right select unlocked routes on Ready. During play they move the courier in either direction. Hold A for a higher jump, tap A again in midair to flap, use B to dash and Up or Down to climb. Follow the HUD toward missing cargo or ladders and POSTBOX once the job is done. Return to the red box to finish. Start pauses and B from pause returns to the title.
 
@@ -70,7 +70,7 @@ cmake -S handheld/native -B build/native/desktop -DCMAKE_BUILD_TYPE=Release -DSD
 cmake --build build/native/desktop --config Release
 ~~~
 
-Run barrelwing beside its content directory and SDL library. Use Left/Right or A/D for movement, Up/Down or W/S for vines, Space to jump and flap, J to dash, Escape or P to pause and M to mute. A standard SDL gamepad uses the D-pad or left stick, south face button, east face button and Start.
+Run barrelwing beside its content directory and SDL library. Use Left/Right or A/D for movement, Up/Down or W/S for vines, Space to jump and flap, J to dash, K to attack in Brawl, Escape or P to pause and M to mute. A standard SDL gamepad uses the D-pad or left stick, south to confirm or jump, east to go back or dash and Start to pause. In Brawl, the west button attacks by default. Controls can switch attack to the north button.
 
 The save directory comes from SDL_GetPrefPath and usually puts it under %APPDATA%/Barrelwing/Native on Windows. Keep that directory when updating or removing the game. The optional first and second command-line arguments override the content and save directories. The journal keeps one pending snapshot and alternates between two checksummed revisions on a background thread.
 

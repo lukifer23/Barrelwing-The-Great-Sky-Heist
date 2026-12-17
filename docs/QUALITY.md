@@ -18,7 +18,7 @@ See the [validation record](VALIDATION.md) for automated campaign, Trial and mod
 | Priority | Area | Evidence required |
 | --- | --- | --- |
 | High | Optional routes and pacing | A fresh Pip profile cleared all 12 deliveries through the ending. Automated input also cleared all nine Trials and collected all nine gems in the three new deliveries. Verify optional routes and recovery with other couriers. Compare pars and the two Baron fights with human clears. |
-| High | Tekko stock deployment | Identify the stock OS, ABI and launcher. Verify the GBA edition through the stock menu. Measure controls, saves, sound and frame pacing once the target is available. |
+| High | Tekko One native play | Verify physical button labels and attack timing, cold boot and checkpoint resume, repeated mode switches, audible cues and sustained frame pacing. Check fast camera movement for seams. See [measured results](TEKKO_ONE.md). |
 | High | Touch onboarding | Observe a new player moving, flapping, dashing and climbing using the contextual touch hints. Record the first missed cue and whether they recover without opening the guide. |
 | High | Combat balance | Compare Reed’s recovery against each difficulty. Record landed strikes, recovery attempts and ring-out direction across the five-courier roster. Check whether CPU Reed deliberately earns the Skipping Kick refund. |
 | High | Fold transitions | Physically fold and unfold during campaign movement, flight, Brawl, pause, settings, and results; preserve progress and accessible controls. |

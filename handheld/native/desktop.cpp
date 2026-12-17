@@ -2,12 +2,17 @@
 #include <SDL.h>
 #include <memory>
 #include "font.inc"
-#include "../tekko/presentation.hpp"
+#include <stdexcept>
+#include <string_view>
+#include <sstream>
+#include "resources.inc"
+
 #else
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #endif
 
+#include "../tekko/presentation.hpp"
 #include "acorn_trail.hpp"
 #include "cloudvine.hpp"
 #include "journal.hpp"
@@ -37,7 +42,12 @@ class Art {
 public:
     Art(SDL_Renderer* renderer, const Path& directory) : renderer(renderer) {
         for (const auto& spec : content::textures) {
+#ifdef BARRELWING_SDL2
+            (void)directory;
+            std::istringstream file{std::string(resource(std::string(spec.key)+".rgba"))};
+#else
             std::ifstream file(directory / (std::string(spec.key) + ".rgba"), std::ios::binary);
+#endif
             std::array<unsigned char, 8> header{};
             file.read(reinterpret_cast<char*>(header.data()), header.size());
             auto dimension = [&](int at) {
@@ -185,6 +195,7 @@ struct Buttons {
     bool confirm = false, back = false, pause = false, up = false, down = false, jumpHeld = false, dash = false, mute = false;
     float move = 0, vertical = 0;
     int cursorStep=0;
+    bool hit=false, altHit=false;
 };
 
 #ifdef BARRELWING_SDL2
@@ -225,6 +236,7 @@ public:
         switch (event.key.scancode) {
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE: edges.confirm = true; break;
         case SDL_SCANCODE_ESCAPE: edges.back = true; break;
+        case SDL_SCANCODE_K: edges.hit=edges.altHit=true; break;
         case SDL_SCANCODE_J: edges.dash = true; break;
         case SDL_SCANCODE_P: edges.pause = true; break;
         case SDL_SCANCODE_UP: case SDL_SCANCODE_W: edges.up = true; break;
@@ -239,6 +251,7 @@ public:
         Buttons result = edges;
         edges = {};
         const bool* keys = SDL_GetKeyboardState(nullptr);
+        result.hit |= keys[SDL_SCANCODE_K]; result.altHit |= keys[SDL_SCANCODE_K];
         result.jumpHeld = keys[SDL_SCANCODE_SPACE];
         result.move = float(keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) - float(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]);
         result.vertical = float(keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) - float(keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]);
@@ -253,6 +266,8 @@ public:
             ready = !south && !east && !start && !up && !down && !dpad && std::abs(y) < 0.18f && std::abs(x) < 0.18f;
             return result;
         }
+        result.hit |= pressed(SDL_GAMEPAD_BUTTON_WEST);
+        result.altHit |= pressed(SDL_GAMEPAD_BUTTON_NORTH);
         result.confirm |= south && !previous[0];
         if (playing) result.dash |= east && !previous[1];
         else result.back |= east && !previous[1];
@@ -276,10 +291,13 @@ public:
 #include "../tekko/font.hpp"
 #endif
 class Game {
-    enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat, classes, code, ready, race, rest, report };
+    enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat, classes, code, ready, race, rest, report, setup, fight, breakTime, verdict, records, settings };
     SDL_Renderer* renderer;
 #ifdef BARRELWING_SDL2
     PixelFont font{renderer};
+    // Composite on a pixel grid before scaling once to the panel. Fractional
+    // per-tile scaling can leave a row or column exposed on GLES and software.
+    std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> canvas{nullptr,SDL_DestroyTexture};
 #endif
     Art art;
     Audio audio;
@@ -299,6 +317,8 @@ class Game {
 #endif
 
 #include "sprint_ui.inc"
+#include "menu_ui.inc"
+#include "brawl_ui.inc"
 
     bool finish(bool quit) {
         if (screen == Screen::play) pause();
@@ -320,7 +340,7 @@ class Game {
 #endif
         screen = target;
         choice = focus;
-        resultDelay = (target == Screen::results || target == Screen::defeat || target==Screen::report) ? 24 : 0;
+        resultDelay = (target == Screen::results || target == Screen::defeat || target==Screen::report || target==Screen::verdict) ? 24 : 0;
     }
     int unlocked() {
         if(!profile().bridgeUnlocked) return 1;
@@ -371,6 +391,7 @@ class Game {
     void menu(int y, std::initializer_list<std::string> lines) {
         int index = 0;
         for (const auto& line : lines) {
+            if(index==choice) fill(70,y-5,340,26,{49,65,90,255});
             text(index == choice ? ">" : " ", 77, float(y), gold, 2);
             text(line, 101, float(y), index == choice ? gold : cream, 2);
             ++index;
@@ -379,7 +400,8 @@ class Game {
     }
     std::string profileLabel(int index) const {
         const auto& p = journal.save.profiles[index];
-        if(mode==1) return std::to_string(index+1)+"  BEST "+std::to_string(std::max(p.sprintBest[0],p.sprintBest[1]));
+        if(mode==3) return std::to_string(index+1)+"  "+std::to_string(p.wins)+" W  "+std::to_string(p.losses)+" L";
+        if(mode==1) return std::to_string(index+1)+"  CLASSIC "+std::to_string(p.sprintBest[0]);
         if(mode==2) return std::to_string(index+1)+"  COURSES "+std::to_string(p.family.size());
         return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.best(3) ? " DRIFT CLEARED" : p.best(2) ? " BRIDGE CLEARED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
     }
@@ -397,11 +419,10 @@ class Game {
             if(z.right<camera || z.left>camera+width) continue;
             const float left=z.left-camera;
             fill(left,z.top-top,z.right-z.left,z.bottom-z.top,{21,47,92,106});
-            for(int j=0;j<16;++j) {
+            for(int j=0;j<8;++j) {
                 const float x=left+std::fmod(j*79.f+campaign->progress.ticks*.8f,z.right-z.left-24);
                 const float y=z.top-top+10+std::fmod(j*39.f,z.bottom-z.top-20);
-                fill(x,y,18,1,{188,251,255,145});
-                fill(x+15,y-2,2,5,{188,251,255,145});
+                for(int k=-2;k<=2;++k) fill(x-std::abs(k)*2,y+k*2,3,2,{188,251,255,145});
             }
             for(const auto& g:z.gates) {
                 const auto gap=g.opening(z.top,z.bottom,campaign->progress.ticks);
@@ -612,7 +633,16 @@ class Game {
     }
 public:
     Game(SDL_Renderer* renderer, const Path& contentDir, const Path& saveDir)
-        : renderer(renderer), art(renderer, contentDir), audio(contentDir), journal(saveDir) { audio.track("title"); }
+        : renderer(renderer), art(renderer, contentDir), audio(contentDir), journal(saveDir) {
+        audio.track("title");
+#ifdef BARRELWING_SDL2
+        if(SDL_RenderTargetSupported(renderer)) {
+            canvas.reset(SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA8888,SDL_TEXTUREACCESS_TARGET,width,height));
+            if(canvas) SDL_SetTextureScaleMode(canvas.get(),SDL_ScaleModeNearest);
+        }
+        if(!canvas) SDL_Log("Rendering directly to display");
+#endif
+    }
 
     void handle(const SDL_Event& event) {
         const bool disconnected = controls.removed(event);
@@ -624,11 +654,14 @@ public:
         const bool lost = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
 #endif
         if ((disconnected || lost) && screen == Screen::play) pause();
+        if ((disconnected || lost) && screen == Screen::fight) open(Screen::breakTime);
         if ((disconnected || lost) && screen == Screen::race) open(Screen::rest);
     }
     bool step() {
-        return advance(controls.take(screen == Screen::play));
+        return advance(controls.take(screen == Screen::play || screen==Screen::fight));
     }
+    void metrics(int frames,int hz) { fps=frames; refresh=hz; }
+    const Brawl& activeBrawl() const { return bout.value(); }
     bool atTitle() const { return screen==Screen::title; }
     bool inCode() const { return screen==Screen::code; }
     const Sprint& activeSprint() const { return sprint.value(); }
@@ -655,10 +688,32 @@ public:
         case Screen::race: case Screen::rest: case Screen::report:
             sprintStep(keys);
             break;
+        case Screen::setup: case Screen::fight: case Screen::breakTime: case Screen::verdict:
+            brawlStep(keys);
+            break;
+        case Screen::records:
+            select(keys,3);
+            if(horizontalStep(keys)) recordPage^=1;
+            if(keys.back) open(Screen::title,4);
+            break;
+        case Screen::settings:
+            select(keys,3);
+            if(keys.back || (keys.confirm && choice==2)) open(Screen::title,5);
+            else if(keys.confirm) {
+                if(choice==0) journal.save.swapAttack=!journal.save.swapAttack;
+                else journal.save.showFps=!journal.save.showFps;
+                journal.enqueue();
+            }
+            break;
         case Screen::title:
-            select(keys, 4);
-            if (keys.back || (keys.confirm && choice==3)) return finish(true);
-            if (keys.confirm) { mode=choice; open(Screen::profiles, journal.save.selected); }
+            select(keys,std::size(modes));
+            if (keys.back || (keys.confirm && choice==6)) return finish(true);
+            if (keys.confirm) {
+                previousAxis=recordPage=0;
+                if(choice==4) open(Screen::records,journal.save.selected);
+                else if(choice==5) open(Screen::settings);
+                else { mode=choice; open(Screen::profiles, journal.save.selected); }
+            }
             break;
         case Screen::profiles:
             select(keys, 3);
@@ -667,6 +722,7 @@ public:
                 if(journal.save.selected!=choice) { journal.save.selected=choice; journal.enqueue(); }
                 invalidCode=false;
                 previousAxis=cursor=0;
+                if(mode==3) { exhibition=profile().setup; open(Screen::setup); break; }
                 open(mode==0?Screen::delivery:mode==1?Screen::classes:Screen::code);
             }
             break;
@@ -754,6 +810,7 @@ public:
     void draw([[maybe_unused]] float phase=1.f) {
         Courier shown=campaign ? campaign->courier : Courier{};
 #ifdef BARRELWING_SDL2
+        if(canvas && SDL_SetRenderTarget(renderer,canvas.get())!=0) canvas.reset();
         if (previous && phase<1.f) {
             shown.x=scrollSample(previous->x,shown.x,shown.vx,phase);
             if (campaign->isClimbing())
@@ -771,8 +828,8 @@ public:
         // transparent ridges so their lower seams never cut through the scene.
         auto layer=[&](std::string_view key,float speed,float y,SDL_Color tint) {
             art.tint(key,tint);
-            for(float x=-std::fmod(camera*speed,288.f); x<width; x+=288)
-                art.draw(key,x,y,288,376);
+            for(int i=0; layerX(camera*speed,i)<width; ++i)
+                art.draw(key,layerX(camera*speed,i),y,288,376);
         };
         layer("bg_forest_clouds",.06f,-16+16*ascent,bridge ?
             SDL_Color{255,Uint8(179+50*ascent),Uint8(138+66*ascent),255} : SDL_Color{255,255,255,255});
@@ -787,22 +844,19 @@ public:
         case Screen::race: case Screen::rest: case Screen::report:
             drawSprint();
             break;
-        case Screen::title:
-            panel(35, 15, 410, 330);
-            text("BARRELWING",240,39,cream,3,true);
-            text("THE GREAT SKY HEIST",240,78,gold,2,true);
-            art.draw("pip",211,99,57,45,SDL_GetTicks()/100%8);
-            menu(151,{"CAMPAIGN","SKY SPRINT","FAMILY CHALLENGE","EXIT GAME"});
-            text(choice==0?"THREE DELIVERIES   /   SAVE AND RESUME":choice==1?"CLASSIC   /   GALE   /   PRACTICE":
-                choice==2?"RACE A SHARED COURSE CODE":"RETURN TO TEKKO HOME",240,290,cyan,1,true);
-            text(controls.connected() ? "A  SELECT     B  BACK" : "ENTER  SELECT     ESC  BACK",240,318,gold,1,true);
-            break;
+        case Screen::setup: case Screen::fight: case Screen::breakTime: case Screen::verdict:
+            drawBrawl(); break;
+        case Screen::records: drawRecords(); break;
+        case Screen::settings: drawControls(); break;
+        case Screen::title: drawTitle(); break;
         case Screen::profiles:
-            panel(58, 51, 364, 255);
-            text("COURIER PROFILES", 240, 76, cream, 2, true);
-            menu(119, {profileLabel(0), profileLabel(1), profileLabel(2)});
-            text(mode==0?"CAMPAIGN":mode==1?"SKY SPRINT":"FAMILY CHALLENGE",240,245,gold,1,true);
-            text("B  MAIN MENU",240,270,cyan,1,true);
+            panel(38, 37, 404, 286);
+            text(modes[mode],240,60,gold,2,true);
+            text("CHOOSE A SAVE PROFILE",240,97,cyan,1,true);
+            menu(131, {profileLabel(0), profileLabel(1), profileLabel(2)});
+            text(mode==0?saveSummary(choice):mode==1?"GALE BEST "+std::to_string(journal.save.profiles[choice].sprintBest[1]):
+                mode==2?"BEST SCORE PER CODE":"ONLY FINISHED MATCHES COUNT",240,247,cyan,1,true);
+            text("A SELECT    B MAIN MENU",240,287,gold,1,true);
             break;
         case Screen::delivery: {
             panel(58, 56, 364, 250);
@@ -810,7 +864,7 @@ public:
             const auto& stage = content::stages[profile().run ? stageIndex(profile().run->stageId) : choice<unlocked()?choice:0];
             text(stage.title, 240, 115, gold, 1, true);
             text(stage.intro, 240, 133, cream, 1, true);
-            text(controls.connected() ? "A JUMP / FLAP   B DASH   START PAUSE" : "SPACE JUMP / FLAP   J DASH   P PAUSE", 240, 272, cyan, 1, true);
+            text(padLabels() ? "A JUMP / FLAP   B DASH   START PAUSE" : "SPACE JUMP / FLAP   J DASH   P PAUSE", 240, 272, cyan, 1, true);
             if (profile().run) menu(153, {"RESUME DELIVERY", "RESTART DELIVERY", "PROFILES"});
             else if (unlocked()==3) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "CLOUDVINE DRIFT", "PROFILES"});
             else if (profile().bridgeUnlocked) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "PROFILES"});
@@ -827,6 +881,8 @@ public:
             panel(58, 70, 364, 221);
             text("PAUSED", 240, 94, cream, 2, true);
             menu(134, {"RESUME", "SAVE TO MAIN MENU", "SAVE AND EXIT"});
+            text(saveSummary(journal.save.selected),240,250,cyan,1,true);
+            text("RESUME LATER FROM FLAG OR START",240,269,cream,1,true);
             break;
         case Screen::results: case Screen::defeat: {
             panel(53, 51, 374, 244);
@@ -840,6 +896,10 @@ public:
             break;
         }
         }
+        if(journal.save.showFps && fps>0) {
+            fill(404,0,76,13,{12,22,42,255});
+            text(std::to_string(fps)+" FPS",442,3,cyan,1,true);
+        }
         if (recovering) {
             panel(30, 60, 420, 240);
             text("SAVE FAILED", 240, 90, gold, 2, true);
@@ -848,6 +908,15 @@ public:
             menu(132, {"RETRY SAVE", "GO BACK", "EXIT WITHOUT SAVING"});
             choice = original;
         } else if (journal.failed()) text("SAVE UNAVAILABLE", 346, 347, gold);
+        else if(journal.saving()) text("SAVING...",396,348,gold);
+#ifdef BARRELWING_SDL2
+        if(canvas) {
+            check(SDL_SetRenderTarget(renderer,nullptr)==0,"Restore display");
+            SDL_SetRenderDrawColor(renderer,0,0,0,255);
+            SDL_RenderClear(renderer);
+            check(SDL_RenderCopy(renderer,canvas.get(),nullptr,nullptr)==0,"Present frame");
+        }
+#endif
     }
 };
 }
@@ -872,7 +941,11 @@ int main(int argc, char** argv) {
         {
             Game game(renderer, contentDir, saves);
             constexpr Uint64 interval = 1'000'000'000 / 60;
-            Uint64 next = SDL_GetTicksNS();
+            auto* display=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+            const int hz=display?int(std::round(display->refresh_rate)):0;
+            Uint64 next = SDL_GetTicksNS(), sample=next;
+            int frames=0;
+            game.metrics(0,hz);
             bool running = true;
             while (running) {
                 SDL_Event event;
@@ -886,7 +959,11 @@ int main(int argc, char** argv) {
                     running = game.step();
                     next += interval;
                 }
-                if (running) { game.draw(); SDL_RenderPresent(renderer); }
+                if(now-sample>=1000000000) {
+                    game.metrics(int(std::round(frames*1e9/(now-sample))),hz);
+                    frames=0; sample=now;
+                }
+                if (running) { ++frames; game.draw(); SDL_RenderPresent(renderer); }
                 if (const auto after = SDL_GetTicksNS(); running && next > after) SDL_DelayNS(next - after);
             }
 

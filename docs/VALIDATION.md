@@ -1,5 +1,13 @@
 # Validation and review
 
+## December 17 Tekko One
+
+The [device record](TEKKO_ONE.md) identifies the installed executable, measured cadence and tested modes. The ARM verifier ran with an isolated journal. A separate migration test used a copy of existing BWN4 records. The native mechanics suite covers 90 Brawl match combinations, guard and recovery, simultaneous ring-outs, 216,000 campaign ticks and scrolling geometry. The SDL2 texture test checks all 288 half-pixel offsets for exposed background columns.
+
+The SDL3 simulation and frontend checks passed. Classic and Gale reproduced all 6,401 and 3,783 ticks of the ruleset 5 cartridge recording. The SDL2 build reproduced the installed ARM SHA-256. The host mechanics suite passed under AddressSanitizer and UndefinedBehaviorSanitizer.
+
+Use [the native build guide](NATIVE_PORT.md#rebuild-on-linux) for the ARM package and [workstation setup](LINUX_SETUP.md) for desktop validation. The earlier results below apply to their named builds.
+
 ## December 11 Linux follow-up
 
 See [Linux results](LINUX_SETUP.md) and [Tekko physical tests still required](TEKKO_ONE.md). Both clean and incremental builds produced the same cartridge. FFmpeg decoded 24 source tracks and six exported GBA audio files. The emulator now verifies a full challenge ring, ordinary Gale score isolation, two more cold boots and cancellation from Ready without SRAM changes.

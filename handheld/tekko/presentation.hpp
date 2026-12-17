@@ -11,6 +11,12 @@ inline float scrollSample(float previous, float current, float velocity, float p
     return previous+change*std::clamp(phase,0.f,1.f);
 }
 
+// Snap the shared origin once. round(-1.5) and round(286.5) are 289
+// pixels apart, leaving a gap between adjacent 288-pixel background tiles.
+inline int layerX(float distance,int tile) {
+    return tile*288-int(std::round(std::fmod(distance,288.f)));
+}
+
 struct StickVertical {
     int direction=0;
     int sample(float y) {

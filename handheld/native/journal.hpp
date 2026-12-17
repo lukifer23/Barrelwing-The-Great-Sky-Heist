@@ -1,6 +1,7 @@
 #pragma once
 
 #include "campaign.hpp"
+#include "brawl.hpp"
 
 #include <array>
 #include <atomic>
@@ -14,6 +15,8 @@
 namespace bw {
 
 struct Profile {
+    BrawlSetup setup;
+    int wins=0, losses=0, kos=0, streak=0, bestStreak=0;
     int bestScore = 0;
     bool bridgeUnlocked = false;
     int bridgeBest = 0;
@@ -50,6 +53,7 @@ struct Profile {
 struct Save {
     std::uint64_t revision = 0;
     int selected = 0;
+    bool swapAttack=false, showFps=false;
     std::array<Profile, 3> profiles;
 };
 
@@ -62,6 +66,7 @@ public:
 
     Save save;
     void enqueue();
+    bool saving() const { return pendingWrite; }
     bool failed() const { return writeFailed; }
     bool flush();
 
@@ -69,6 +74,7 @@ private:
     void writeLoop();
 
     std::filesystem::path directory;
+    std::atomic_bool pendingWrite = false;
     std::atomic_bool writeFailed = false;
     std::mutex mutex;
     std::condition_variable changed;

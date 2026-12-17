@@ -20,6 +20,7 @@ void ready(uint32_t seed,int cls,bool practice,bool family) {
     open(Screen::ready);
 }
 void modeMenu() {
+    bout.reset();
     sprint.reset();
     campaign.reset();
     audio.track("title");
@@ -40,22 +41,20 @@ void sprintStep(const Buttons& k) {
     switch(screen) {
     case Screen::classes:
         select(k,4);
-        if(k.back || (k.confirm && choice==3)) modeMenu();
+        if(k.back) open(Screen::profiles,journal.save.selected);
+        else if(k.confirm && choice==3) modeMenu();
         else if(k.confirm) {
             const auto seed=uint32_t(SDL_GetPerformanceCounter()^(journal.save.revision*2654435761u))&0xfffff;
             ready(seed,choice==1,choice==2,false);
         }
         break;
     case Screen::code: {
-        const int axis=(k.move>.5f)-(k.move<-.5f);
-        const int dx=k.cursorStep ? k.cursorStep : axis!=previousAxis ? axis : 0;
-        cursor=(cursor+6+dx)%6;
-        previousAxis=axis;
+        cursor=(cursor+6+horizontalStep(k))%6;
         if(k.up || k.down) {
             digits[cursor]=(digits[cursor]+32+int(k.up)-int(k.down))%32;
             invalidCode=false;
         }
-        if(k.back) modeMenu();
+        if(k.back) open(Screen::profiles,journal.save.selected);
         else if(k.confirm) {
             barrelwing::challenge value;
             invalidCode=!barrelwing::decode_challenge(enteredCode().c_str(),value);

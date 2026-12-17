@@ -1,5 +1,13 @@
 # Architecture
 
+## Tekko One and desktop
+
+The [native game](NATIVE_PORT.md) uses a fixed 60 Hz C++ simulation. The Tekko SDL2 entry point in `handheld/tekko/campaign.cpp` shares the game state machine in `handheld/native/desktop.cpp` with SDL3 desktop. The menu, Sprint and Brawl views are included in that state machine. Campaign, Sprint and Brawl own separate simulation state. Family Challenge selects a seeded Sprint course. A shared journal persists three profiles and the device preferences.
+
+`scripts/export-native.ts` exports stage data and selected media from the tracked game sources and assets. The Tekko build embeds the declared runtime files in the executable through `handheld/tekko/embed.py`. The desktop build loads its content directory. The GBA cartridge shares course and challenge logic and uses its own SRAM.
+
+## Web and Android
+
 Barrelwing uses TypeScript, Phaser 4 Arcade Physics, and Vite. Capacitor provides the Android host and native preferences, lifecycle, and haptics. The same gameplay source runs in browser and Android builds.
 
 ## Scene lifecycle

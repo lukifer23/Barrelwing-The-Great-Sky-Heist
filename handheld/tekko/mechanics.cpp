@@ -1,5 +1,6 @@
 // Run the real campaign simulation on the handheld without opening a window or a save.
 #include "campaign.hpp"
+#include "brawl.hpp"
 #include "cloudvine.hpp"
 #include "pilot.hpp"
 #include "presentation.hpp"
@@ -228,7 +229,53 @@ static void soak() {
     check(continues>=5 && peak>=10,"insufficient barrel exposure");
     std::printf("216000 ticks, %d Continues, %zu peak barrels\n",continues,peak);
 }
+static void brawlChecks() {
+    for(int pick=0;pick<5;++pick) for(int difficulty=0;difficulty<3;++difficulty)
+        for(int arena=0;arena<3;++arena) for(int race=0;race<2;++race) {
+            Brawl m({pick,(pick+1)%5,arena,difficulty,race});
+            for(int t=0;t<14000 && m.winner<0;++t) {
+                auto& player=m.fighters[0];
+                float delta=m.fighters[1].x-player.x;
+                float move=player.x<130?1:player.x>350?-1:delta>24?1:delta<-24?-1:0;
+                m.step({move,0,t%110==0,false,true});
+            }
+            check(m.winner>=0 && (m.ticks>=5400 || !race),"Brawl timed out or ended early");
+            check(m.fighters[0].kos+m.fighters[1].kos>0,"No Brawl ring-outs");
+        }
+    Brawl m({});
+    m.countdown=0;
+    auto& a=m.fighters[0];
+    auto& b=m.fighters[1];
+    b.x=a.x+24;
+    b.windup=1; b.cooldown=15;
+    m.step({0,1,false,true});
+    check(m.parried && b.stun && !a.damage,"parry");
+    m.step({0,0,false,false,true});
+    for(int i=0;i<4;++i) m.step({});
+    check(b.damage==10,"counterattack");
+    a.dash=0;
+    m.step({0,-1,false,true});
+    check(a.vy<0 && !a.lift,"recovery");
+    a.stocks=b.stocks=1;
+    a.y=b.y=380;
+    m.step({});
+    check(m.sudden && m.winner<0 && a.damage==300 && b.damage==300,"simultaneous KO");
+    m.countdown=0;
+    b.y=380;
+    m.step({});
+    check(m.winner==0,"sudden winner");
+    Brawl race({0,4,1,2,1});
+    race.countdown=0;
+    race.ticks=5399;
+    race.step({});
+    check(race.sudden && race.winner<0,"tied race");
+    std::puts("90 Brawl matches, parry, counter, recovery and sudden death passed");
+}
 static void presentation() {
+    for(int half=0;half<288*4;++half) {
+        float offset=half*.5f;
+        check(layerX(offset,0)+288==layerX(offset,1) && layerX(offset,1)+288==layerX(offset,2),"background seam");
+    }
     StickVertical axis;
     check(!axis.sample(.51f) && axis.sample(.53f)==1 && axis.sample(.47f)==1 &&
         axis.sample(.34f)==0 && axis.sample(-.6f)==-1 && axis.sample(.4f)==0,"stick hysteresis");
@@ -248,6 +295,7 @@ static void presentation() {
 }
 int main() {
     presentation();
+    brawlChecks();
     windChannels();
     driftChecks();
     hazards();

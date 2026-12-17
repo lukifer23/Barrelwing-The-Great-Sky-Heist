@@ -1,12 +1,22 @@
-# Tekko native campaign
+# Tekko native game
 
-One Barrelwing entry launches one SDL2 game on the tested goodluckOS Tekko. Campaign, Sky Sprint and Family Challenge share the title screen, profile selection, controls, sound and journal. The other cartridge remains a separate home entry.
+One Barrelwing entry launches one SDL2 game on the tested goodluckOS Tekko. Campaign, Sky Sprint, Family Challenge and Barrel Brawl share the title screen, profile selection, controls, sound and journal. The other cartridge remains a separate home entry.
 
 ## Play
 
 Open Barrelwing and select a mode, then one of three courier profiles. Use the D-pad to select, A to confirm and B to go back. B on the title exits to the device home.
 
 In Campaign, run and climb with the D-pad, jump or flap with A, dash with B and pause with Start. Save to Main Menu preserves your delivery while switching modes. Save and Exit returns to the device home. Resume restores the last checkpoint and recorded progress.
+
+### Scoreboard and Controls
+
+Scoreboard shows personal bests for each delivery and ranked Sprint class, Brawl wins and losses, knockouts and best win streak. Up and Down inspect a player's checkpoint without changing the active profile. Left or Right switches to that player's Family Challenge codes and their best scores. A dash marks a zero score. Controls changes the Brawl attack button between X and Y and toggles live FPS. Both preferences apply across profiles. The SDL mode is the driver's nominal rate. The panel scan rate can differ. The FPS counter shows the average presentation rate over the last sampling interval of about one second.
+
+### Barrel Brawl
+
+Choose a profile and use Up or Down to highlight an option. Left and Right change the player, CPU, rules, arena or difficulty. Start launches the match. A jumps with two additional jumps in the air. B dashes, Up + B recovers, Down + B parries and Down + A drops through an upper platform. Hold X (or Y if selected) to attack and aim with Up or Down. On keyboard use arrows, Space, J, K and P.
+
+Knock the CPU off the stage. Higher damage increases launch distance. Stock gives each fighter three lives with a three-minute limit. If time runs out, more stocks win, then lower damage breaks a tie. KO Race counts ring-outs over 90 seconds. Unresolved ties go to Sudden Delivery. Start pauses. Leaving before the result discards the match. Setup and completed results persist separately from the campaign checkpoint. The native version has five couriers and three arenas. It does not yet implement the browser version's suspended matches or barrel deliveries.
 
 ### Sky Sprint and Family Challenge
 
@@ -41,7 +51,7 @@ npm ci
 bash handheld/tekko/build-campaign.sh
 ~~~
 
-The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders three stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The smaller campaign.tgz is for standalone tests. Record the version information in build.txt alongside the package. The build never writes to the device.
+The script requires TEKKO_SDK, accepts optional TEKKO_SECOND_TITLE and creates a fresh ignored artifacts/tekko-native-* directory. It exports the runtime assets, checks launcher routing, renders three stages in the host test, builds the ARM application, builds and verifies the home, and produces native.tgz with SHA256SUMS and a separate archive checksum. The single playable file is `bw-campaign`. Its graphics, sounds and music are embedded by `embed.py`. Run it with no arguments on the Tekko for normal play. The old content argument remains accepted for launcher compatibility and is ignored. The archive also contains optional home integration for fresh installations. Preserve custom multi-game launchers when upgrading. Record the version information in build.txt alongside the package. The build never writes to the device.
 
 ## Checking live cadence
 
@@ -53,9 +63,13 @@ The PACE line counts updates, intervals between returns from presentation, frame
 
 A ground dash jump keeps both air flaps. After a clear or defeat, allow 24 ticks and release jump before confirming a choice. Holding a direction alone should not prevent confirmation. During 3,600 idle ticks the host test now observes zero periodic save requests, down from 24. Progress changes can still request a periodic save. Checkpoint, pause and exit paths retain their explicit persistence checks. These counts measure requests in software, not physical flash writes.
 
+BWN1 through BWN4 journals load with default Brawl and control settings. The next successful write uses BWN5. Keep both delivery files together in a backup before upgrading. Earlier executables cannot read BWN5. For rollback preserve new progress separately and restore the matching backup.
+
 ## Installation and recovery
 
-The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, content, launcher.sh and SHA256SUMS. The active game keeps its BWN4 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
+The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home and volume.cfg remain in place. The optional HOME/.local/bw-native directory contains menu, bw-campaign, launcher.sh and SHA256SUMS. Older wrappers still check for content/pip.rgba, so retain legacy content when using one. The active game keeps its BWN5 journal in the sibling HOME/.local/bw-saves directory. The launcher uses goodluckOS appctl to run the app as player, then the supervisor returns to the menu on exit.
+
+For the existing shared launcher, back up the active installation and both save slots. Test the staged executable with an isolated journal. While the launcher is idle, replace only `bw-campaign` and update its checksum in the installed manifest. Keep every other manifest entry. Verify all entries, read the binary back and compare its hash with the tested build and the running process. The full bundle procedure below is for the optional Barrelwing home.
 
 1. Back up the active wrapper, home, configuration, native bundle and any saves privately. Stop if their identities differ from the expected installation. Keep a verified recovery copy off the card.
 2. Transfer a freshly verified package over MTP. Compare SHA-256 on the device. Extract into a new staging directory on the same volume with tar --no-same-owner -xzf. This HOME uses FAT. Verify every member with sha256sum -c SHA256SUMS, check the shell syntax and confirm both executables have execute access.
@@ -65,7 +79,7 @@ The installed launcher is HOME/.local/launcher.sh. The existing barrelwing-home 
 
 ## What is still missing
 
-The native preview has three stages and Pip. Remaining work includes Postroot Crossing and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue, Trials and Brawl. The first three scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.
+The native campaign has three stages and Pip. Remaining work includes Postroot Crossing and later stages, additional couriers and abilities, powerup parity, scene transitions, dialogue and Trials. The first three scripted clears do not prove every pickup, hazard or alternate route works. Check save-and-exit through a power cycle, physical control feel, audio quality, latency and sustained performance. A direct USB game link between handhelds remains unverified.
 
 ## Standalone flight and stress checks
 

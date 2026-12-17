@@ -207,8 +207,37 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
               game.activeSprint().seed==27,"BW1 code did not select Gale");
         shot(game,"ready.bmp");
         accept(); fly(300);
+        down(); accept(); accept();
+        shot(game,"brawl-setup.bmp");
+        down(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_P);
+        for(int i=0;i<110;++i) check(game.advance({}),"Brawl start");
+        shot(game,"brawl.bmp");
+        key(SDL_SCANCODE_P);
+        int tickBefore=game.activeBrawl().ticks;
+        check(game.advance({}) && game.activeBrawl().ticks==tickBefore,"Paused Brawl changed");
+        key(SDL_SCANCODE_P);
+        for(int i=0;i<12000 && game.activeBrawl().winner<0;++i) {
+            Buttons k;
+            k.move=-1;
+            check(game.advance(k),"Brawl exited");
+        }
+        check(game.activeBrawl().winner==1,"Stock result");
+        for(int i=0;i<26;++i) check(game.advance({}),"Brawl report");
+        shot(game,"verdict.bmp");
+        back(); down(); accept();
+        shot(game,"scoreboard.bmp");
+        key(SDL_SCANCODE_RIGHT);
+        shot(game,"courses.bmp");
+        back(); down(); accept();
+        accept(); down(); accept();
+        SDL_DisplayMode display{};
+        SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(SDL_RenderGetWindow(r)),&display);
+        game.metrics(0,display.refresh_rate);
+        shot(game,"controls.bmp");
         check(game.shutdown(),"Result write");
         Journal records(saves);
+        check(records.save.profiles[0].losses==1 && records.save.profiles[0].setup.player==1 &&
+            records.save.showFps && records.save.swapAttack,"Brawl and settings reload");
         check(classicScore>0 && records.save.profiles[0].sprintBest[0]==classicScore,"Practice changed a ranked score");
     }
     Journal disk(saves);
@@ -238,7 +267,12 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves,boo
     auto expiry=Clock::time_point::min();
     const auto interval=1s/60.0;
     auto next=Clock::now();
-    auto last=next;
+    auto last=next, sample=next;
+    int frames=0;
+    SDL_DisplayMode display{};
+    SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(SDL_RenderGetWindow(renderer)),&display);
+    game.metrics(0,display.refresh_rate);
+    SDL_Log("Display %d x %d at %d Hz",display.w,display.h,display.refresh_rate);
     bool running=true;
     while (running) {
         SDL_Event event;
@@ -264,6 +298,12 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves,boo
             if (measure && game.active().progress.checkpoint) break;
         }
         if (running) {
+            if(now-sample>=1s) {
+                game.metrics(int(std::round(frames/std::chrono::duration<double>(now-sample).count())),display.refresh_rate);
+                frames=0;
+                sample=now;
+            }
+            ++frames;
             game.draw(float(1-(next-now)/interval));
             if (changed(&volume)) expiry=now+1500ms;
             if (now<expiry) {
@@ -305,7 +345,7 @@ int main(int argc,char** argv) {
     try {
         const bool pace=argc==4 && std::string_view(argv[3])=="--pace";
         const bool test=(argc==4 || argc==5) && std::string_view(argv[3])=="--verify";
-        if (!test && !pace && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify or --pace");
+        if (!test && !pace && argc!=1 && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify or --pace");
         check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0,"SDL");
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"nearest");
         SDL_ShowCursor(SDL_DISABLE);
@@ -333,6 +373,7 @@ int main(int argc,char** argv) {
             }
             probe(renderer,argv[1],output,saves);
         }
+        else if(argc==1) play(renderer,{},"/home/player/.local/bw-saves");
         else play(renderer,argv[1],argv[2]);
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);

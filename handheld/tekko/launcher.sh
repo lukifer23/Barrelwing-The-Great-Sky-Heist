@@ -17,7 +17,7 @@ promote() {
     fi
 }
 native_ready() {
-    [ -x "$native/bw-campaign" ] && [ -x "$native/menu" ] && [ -s "$native/content/pip.rgba" ]
+    [ -x "$native/bw-campaign" ] && [ -x "$native/menu" ]
 }
 if native_ready || { [ -x "$home" ] && [ -r "$game" ]; }; then
     second=/home/player/roms/gba/library-2.gba

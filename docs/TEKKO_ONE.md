@@ -1,5 +1,15 @@
 # Tekko One testing
 
+## 2026-12-17 Four-mode native release
+
+The installed single game file is `HOME/.local/bw-native/bw-campaign` with SHA-256 `4fbfac9a1304720e6cc6e56896df74b5e74e13349b2f1d6d18a1b4ff668b732c`. The USB readback and running process matched. The existing shared launcher and legacy content remain in place. This launcher still checks for pip.rgba before starting the game. The executable reads its own embedded data. The old binary, manifest and full backup are under `.local/rollback-bw1217`. Preserve the current journal separately before any rollback.
+
+A rebuild from the complete checkout reproduced the installed ARM binary byte for byte. [Native controls and records](NATIVE_PORT.md) cover the new menus, Brawl and BWN5. A private copy of the two existing BWN4 saves passed a write and reload preserving all three profiles. Their on-device hashes were unchanged at activation.
+
+* The ARM SDL2 verifier used a fresh card journal. It checked all three deliveries, checkpoint reloads, Classic, Practice, BW1 Gale, Brawl setup, stock defeat, pause, records and control settings. All 28 device captures were recovered. The separate mechanics tests ran 90 CPU matches across couriers, rules, arenas and difficulties, plus parry, recovery, simultaneous knockout, sudden death and 216,000 campaign ticks.
+* On the 640×480 display the SDL mode reported 56 Hz. A 160-period DRM sample measured 55.130 Hz. The 60 Hz fixed simulation reached the flag in 398 ticks across 365 measured presentation intervals. There were 32 multi-update frames and no backlog resets. Median was 18.137 ms, p95 18.439 ms, p99 19.204 ms and maximum 24.603 ms. Across the separate 2,703 campaign step/draw/present samples the median was 18.049 ms and peak process memory was 26,464 KiB. Physical latency and long-session stability remain unmeasured.
+* Independent rounding of negative and positive half-pixel positions separated adjacent backgrounds by 289 pixels. The host SDL texture test found an exposed column at all 288 half-pixel offsets before the fix and zero after snapping the shared origin. Tekko now scales the complete logical frame once on target-capable renderers. This test does not rule out unrelated panel artifacts.
+
 ## 2026-12-11 Native title and modes
 
 Build `378e415` opens Campaign, Sky Sprint and Family Challenge in the same SDL2 application. See [controls](NATIVE_PORT.md). The installed home passes 23 host renders and launches without the GBA cartridge. The cartridge and its SRAM are preserved separately.

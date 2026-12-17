@@ -1,5 +1,11 @@
 # Development handoff
 
+## 2026-12-17 Tekko One release
+
+The active branch is `main`. The installed build contains Campaign, Sky Sprint, Family Challenge and Barrel Brawl in one ARM executable. Scoreboard compares three profiles. Controls changes the Brawl attack button and live FPS display. The shared system launcher is managed separately. Preserve it and the existing profile directory on updates.
+
+Start with [hardware results and release hash](TEKKO_ONE.md), [native build and controls](NATIVE_PORT.md), [save migration](SAVES.md#handheld-formats) and [remaining scope](FEATURE_PARITY.md). Next check cold boot and resume, physical button feel, Brawl balance and long-session frame timing. Postroot Crossing remains the next authored delivery (ID 19). The entries below describe earlier builds.
+
 ## 2026-12-11 One native game
 
 Installed `378e415` and verified the [Tekko launch and mode tests](TEKKO_ONE.md). One A press opens the shared title. See [controls](NATIVE_PORT.md), [BWN4 compatibility](SAVES.md) and [remaining coverage](FEATURE_PARITY.md). Earlier selector and split runtime notes below are historical.

@@ -1,5 +1,11 @@
 # Barrel Brawl
 
+## Tekko One
+
+Choose **Barrel Brawl** on the shared title screen, choose a profile, then select fighters, rules, arena and difficulty. Press Start to play. Use A to jump, B to dash and X to attack. Controls can switch attack to Y. Scoreboard shows wins, losses, knockouts and best streak. Leaving an unfinished match discards it. See [native controls and limitations](NATIVE_PORT.md#barrel-brawl).
+
+## Browser and Android
+
 Barrel Brawl is an original solo-versus-CPU platform-fighting mode. It uses Barrelwing's couriers, art, music, and courier-world humor. It is a separate activity from the campaign and does not replace campaign progression.
 
 ## Rules

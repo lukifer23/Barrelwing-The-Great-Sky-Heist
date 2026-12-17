@@ -1,5 +1,9 @@
 # Project audit and improvement record
 
+## December 17, 2026 · Native game
+
+[Device acceptance](TEKKO_ONE.md) covers three campaign deliveries, Sprint, BW1 codes and CPU Brawl. The new renderer closes a reproducible one-column gap between background tiles. Human checks should distinguish any remaining panel lines from the wind chevrons and note the stage, movement direction and location. Track physical controls, cold resume and extended frame pacing in [quality priorities](QUALITY.md). Earlier entries describe historical builds.
+
 ## December 11, 2026 · Native update
 
 The native game has advanced from the earlier headless test to [two playable stages on the Tekko](TEKKO_ONE.md). The cartridge findings still apply to Sky Sprint. Check human pacing and controls on the two separate builds independently.

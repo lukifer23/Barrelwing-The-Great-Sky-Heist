@@ -1,6 +1,14 @@
 # Linux workstation and Tekko handoff
 
-Use the existing checkout opened in the editor. Check `git rev-parse --show-toplevel` before starting work. Keep all builds under this root. Do not clone another tree for routine testing. The 2026-12-11 branch is `feat/tekko-linux-native`, from main at `b7541e7bb682e6aa7a6c45fafbca3ad482db6a04`.
+## Current Tekko workflow
+
+Use [the native build guide](NATIVE_PORT.md) and the [private SDK prerequisites](../handheld/tekko/README.md) for the single ARM game. The latest [on-device results](TEKKO_ONE.md) cover four modes. The cartridge instructions below apply to the optional GBA build.
+
+From the repository root, run `npm run check`, then `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy bash scripts/check-native.sh` for the portable simulation and SDL3 checks. With TEKKO_SDK set, run `bash handheld/tekko/build-campaign.sh` for the SDL2 tests and cross-build. Run the two native commands sequentially because both export to the same content directory.
+
+## Workstation baseline
+
+Use the existing checkout opened in the editor. Check `git rev-parse --show-toplevel` before starting work. Keep all builds under this root. Do not clone another tree for routine testing. Develop and publish from `main`. The December 11 Tekko work is included in its history.
 
 ## Rebuild
 

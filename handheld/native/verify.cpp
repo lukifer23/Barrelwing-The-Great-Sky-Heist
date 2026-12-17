@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
             std::string original;
             std::ifstream(dir / "delivery-0.save.damaged.1") >> original;
             expect(original == "damaged", "corrupted copy not preserved");
-            std::ofstream(dir / "delivery-1.save") << "BWN5 999";
+            std::ofstream(dir / "delivery-1.save") << "BWN6 999";
             store.enqueue();
             expect(!store.flush(), "future save replaced during session");
         }
@@ -81,6 +81,21 @@ int main(int argc, char** argv) {
                 expect(store.save.profiles[0].bridgeUnlocked && store.save.profiles[0].run &&
                     store.save.profiles[0].run->ticks == 15, "BWN1 migration failed");
             }
+            fixture("BWN4","1 0 450 0 1 888 1 3 4290 12 23 1 55 99 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0");
+            {
+                Journal old(dir);
+                expect(old.save.profiles[0].courseBest(55)==99 && old.save.profiles[0].sprintBest[1]==23,"BWN4 migration");
+                old.save.profiles[0].wins=7;
+                old.save.swapAttack=true;
+                old.enqueue();
+                expect(old.flush(),"BWN5 save");
+            }
+            {
+                Journal updated(dir);
+                expect(updated.save.swapAttack && updated.save.profiles[0].wins==7 &&
+                    updated.save.profiles[0].best(3)==4290 && updated.save.profiles[0].courseBest(55)==99,"BWN5 reload");
+            }
+            std::filesystem::remove(dir/"delivery-1.save");
             fixture("BWN3","1 0 450 0 1 888 1 3 4290 0 0 0 0 0 0 0 0 0 0");
             {
                 Journal old(dir);

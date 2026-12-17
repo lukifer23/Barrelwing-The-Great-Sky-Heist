@@ -6,13 +6,13 @@ A squirrel. A stolen sky. An unreasonable number of barrels.
 
 Barrelwing is a pixel-art action platformer about Pip, a forest courier chasing the Storm Baron and a stolen set of Sky Seeds. Run across the canopy, climb barrel-filled towers, and flap through wind channels before taking on the Baron above the clouds.
 
-Play in a WebGL browser or install the offline Android app directly on a personal device. No account, server, ads, analytics, or network connection is required to play the installed app.
+Play on [Tekko One](#tekko-one), in a WebGL browser or with the offline Android app. No account, server, ads, analytics, or network connection is required to play the installed app.
 
 This is a playable development build. Route playtesting, balance, and device polish are ongoing; see the [quality priorities](docs/QUALITY.md) and [validation evidence](docs/VALIDATION.md).
 
 The [project audit](docs/AUDIT.md) records corrected gameplay and performance issues, review coverage, and remaining acceptance work.
 
-## The game
+## Web and Android features
 
 - Twelve campaign stages across Verdant Canopy, the Copperworks, and the Storm Above, including three chapter deliveries.
 - Nine post-campaign Sky Trials, including a Baron rematch, the live deck at Lightning Exchange, and the ferries and falling planks at Reedbank Crossing.
@@ -74,7 +74,13 @@ The APK is written to `artifacts/barrelwing-debug.apk`. It is signed with the lo
 
 The app supports portrait, landscape, and changing foldable display sizes. Gameplay expands its camera viewport to fit the available screen instead of stretching the character or changing movement speed. On portrait touch screens the controls overlay the lower part of the full-height playfield. The campaign camera leaves room for thumbs near the ground. See [Android development](docs/ANDROID.md) for configuration, diagnostics, and limitations.
 
-## Handheld / GBA development
+## Tekko One
+
+The [native game](docs/NATIVE_PORT.md) combines Campaign, Sky Sprint, offline Family Challenge and Barrel Brawl in one executable with embedded artwork and audio. The campaign includes Acorn Trail, Barrel Bridge and Cloudvine Drift. Scoreboard compares the three local profiles. Controls selects X or Y for attacks and can show live FPS.
+
+See [hardware results](docs/TEKKO_ONE.md), [save compatibility](docs/SAVES.md#handheld-formats) and [feature coverage](docs/FEATURE_PARITY.md). With the [private SDK](handheld/tekko/README.md) configured, run `bash handheld/tekko/build-campaign.sh` to build `bw-campaign`.
+
+## GBA development
 
 For Linux builds, see [workstation setup and validation](docs/LINUX_SETUP.md). For the stock launcher, controls, backup requirements and first-boot checklist, see [Tekko One testing](docs/TEKKO_ONE.md).
 
@@ -87,9 +93,9 @@ npm run test:handheld
 npm run rom:gba
 ```
 
-The [native Tekko game](docs/NATIVE_PORT.md) combines Campaign, Sky Sprint and offline Family Challenge in one executable with three profiles. Campaign includes Acorn Trail, Barrel Bridge and Cloudvine Drift. Clear Barrel Bridge to unlock the first wind channels. GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
+GBA builds use Butano 21.10.1 and devkitARM 16.1.0. Build, emulator replay, installation and stock Tekko identification are covered in the handheld guide. [Handheld build guide](docs/HANDHELD.md)
 
-## Controls
+## Web and Android controls
 
 | Keyboard | Action |
 | --- | --- |

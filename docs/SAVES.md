@@ -1,5 +1,7 @@
 # Saves and progression
 
+For Tekko One, SDL desktop and GBA, see [handheld formats](#handheld-formats). The following sections describe web and Android saves.
+
 The save key is `barrelwing.save.v1`; the companion browser recovery key adds `.backup`. The format remains version 1 so the original game's level records can migrate without losing progress. Missing newly introduced fields receive defaults. Invalid settings and numeric fields are bounded during loading.
 
 A save contains stage records, campaign and bonus unlocks, Classic and Gale Sprint records, aggregate score, settings, permanent upgrade tiers, and an optional active run.
@@ -68,7 +70,9 @@ Web and Android Family Challenge records carry the player slot, BW1 seed, class,
 
 ## Handheld formats
 
-The Tekko native campaign and desktop preview each keep three profiles in alternating delivery-0.save and delivery-1.save journal revisions. The journal reads BWN1 through BWN4 and writes BWN4. The first two best scores retain their earlier fields. Each profile now has an additional count followed by stable stage ID and best score pairs before the optional run. A positive Barrel Bridge best unlocks Cloudvine, including on migration. Resume restores the checkpoint and collected IDs, including wind crystals. Timed effects and channel position reset. Preserve a private copy of both slots before upgrading. The previous three-delivery build cannot read BWN4. If reverting, set the newer journal aside and restore its matching pre-upgrade pair with the old build. It validates object identities against the exported stage and refuses to write over unknown BWN versions. A failed save offers retry, return to the session or explicit exit without saving. Preserve both slots and damaged copies when recovering a profile.
+The Tekko native game and desktop preview each keep three profiles in alternating delivery-0.save and delivery-1.save journal revisions. The journal reads BWN1 through BWN5 and writes BWN5. Both files are revisions of the same three profiles. The latest valid revision wins. The first two best scores retain their earlier fields. Each profile now has an additional count followed by stable stage ID and best score pairs before the optional run. A positive Barrel Bridge best unlocks Cloudvine, including on migration. Resume restores the checkpoint and collected IDs, including wind crystals. Timed effects and channel position reset. Preserve a private copy of both slots before upgrading. BWN4 builds cannot read BWN5. If reverting, set the newer journal aside and restore its matching pre-upgrade pair with the old build. It validates object identities against the exported stage and refuses to write over unknown BWN versions. A failed save offers retry, return to the session or explicit exit without saving. Preserve both slots and damaged copies when recovering a profile.
+
+BWN5 adds two device preferences after the selected profile, the X/Y attack choice and FPS display. Each profile stores its fighter, CPU, arena, difficulty, rule, wins, losses, knockouts, current streak and best streak after the course records. Starting a match saves setup. Only a completed match updates results. Brawl leaves the campaign run intact. Earlier journals use defaults until the next save. Scoreboard browsing never changes the selected profile.
 
 BWN4 adds per-profile Classic and Gale bests after the stage records, then a count and up to twelve seed/class score pairs. The key is twice the 20-bit seed plus the class index. New courses evict the oldest recorded course when full. Improving an existing record keeps its position. Practice and runs with zero gates earn no record. Defeat or Finish Run can set a record. Quit to Title discards the run. Neither Sprint nor Family Challenge replaces a saved delivery. The native version does not read emulator SRAM.
 
@@ -78,7 +82,7 @@ GBA SRAM contains two CRC-protected records with wrapping sequence numbers. Ordi
 
 BW1 codes still select the same seed and class. Solid-gate challenge records set the high bit of the SRAM course key to keep the previous rules separate. The existing ring still evicts older entries as it fills. Ordinary class bests carry forward. Practice skips score writes.
 
-### Tekko platform deliveries
+### GBA platform deliveries
 
 A clear earns 500 plus 25 per acorn, 100 per cargo item and 100 per remaining heart. Orchard acorns count as cargo too. The best clear for each route lives in version 4 alternating 24-byte CRC records at SRAM offsets 448 and 480. Existing version 3 flight clears still unlock route selection on Ready. Their scores stay separate. Ready defaults to the first unfinished platform delivery. Preserve the full SRAM when updating.
 

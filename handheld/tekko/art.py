@@ -54,7 +54,7 @@ def render(active):
         im.paste(icon,(36,71),mask)
         text(198,100,'BARRELWING',25,gold if active==0 else cream,title=True)
         text(198,141,'THE GREAT SKY HEIST',20)
-        text(198,183,'CAMPAIGN + SKY SPRINT' if native else 'SKY SPRINT EDITION',18,mint)
+        text(198,183,'4 MODES INCLUDING BRAWL' if native else 'SKY SPRINT EDITION',18,mint)
         box((22,235,617,324),'#142d4b',gold if extra else '#305174',4,14)
         box((48,255,110,303),deep,mint,2,6)
         box((57,261,101,282),'#285474',mint,1,3)
@@ -72,7 +72,7 @@ def render(active):
         text(46,111,'BARRELWING',29,deep,title=True)
         text(46,107,'BARRELWING',29,gold,title=True)
         text(46,148,'THE GREAT SKY HEIST',21)
-        text(46,191,'CAMPAIGN + SKY SPRINT' if native else 'SKY SPRINT EDITION',18,mint)
+        text(46,191,'4 MODES INCLUDING BRAWL' if native else 'SKY SPRINT EDITION',18,mint)
         box((46,236,321,291),gold if active==0 else '#253f60',r=10)
         c=navy if active==0 else cream
         d.polygon([(73,252),(73,275),(89,264)],fill=c)

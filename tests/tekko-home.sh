@@ -52,10 +52,9 @@ export selection=14
 (set +e; . ./launch)
 grep -q 'mgba_libretro.so second$' command
 test "$(cat game)" = original
-mkdir -p native/content
+mkdir native
 cp fake-home native/menu
 cp fake-home native/bw-campaign
-printf 'asset' >native/content/pip.rgba
 export selection=15
 (set +e; . ./launch)
 grep -Fxq './native/bw-campaign ./native/content /home/player/.local/bw-saves' command
@@ -64,7 +63,7 @@ rm game command
 (set +e; . ./launch)
 grep -Fxq './native/bw-campaign ./native/content /home/player/.local/bw-saves' command
 echo 'Native game starts without a GBA cartridge'
-rm native/content/pip.rgba native/menu native/bw-campaign
-rmdir native/content native
+rm native/menu native/bw-campaign
+rmdir native
 rm fake-home launch command second
 echo 'Launch-time promotion and second cartridge isolation passed'

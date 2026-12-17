@@ -57,9 +57,9 @@ await mkdir(out, { recursive: true });
 const drift = MAIN_LEVELS.find(level => level.id === 3);
 if (!drift) throw new Error('Missing Cloudvine Drift');
 await writeFile(path.join(out, 'cloudvine.hpp'), flightHeader(drift));
-const keyedSprites = ['pip', 'slug', 'bee', 'ant', 'hopper', 'plant', 'bird', 'wisp', 'acorn'];
+const keyedSprites = ['pip', 'fenn', 'mallow', 'clover', 'reed', 'slug', 'bee', 'ant', 'hopper', 'plant', 'bird', 'wisp', 'acorn'];
 const keyedImages = [
-  'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_clouds', 'bg_forest_mid', 'bg_forest_mountains', 'bg_forest_trees',
+  'factory_top', 'storm_top', 'forest_top', 'forest_fill', 'plank', 'bg_forest_sky', 'bg_forest_clouds', 'bg_forest_mid', 'bg_forest_mountains', 'bg_forest_trees',
   'gem_red', 'power_swift', 'tree', 'spring', 'door', 'flag_a', 'flag_b', 'gem_blue', 'ui_heart', 'ui_heart_empty', 'ui_wing',
   'power_shield', 'power_nova', 'power_triple', 'power_magnet', 'ui_paw', 'ui_heart_gold',
   'barrel', 'barrel_fast', 'barrel_iron', 'vine',

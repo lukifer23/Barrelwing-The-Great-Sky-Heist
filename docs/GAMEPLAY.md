@@ -1,5 +1,7 @@
 # Playing Barrelwing
 
+On Tekko One, open [the native guide](NATIVE_PORT.md#play) for the four modes, checkpoint behavior, scoreboard and controls. The [GBA cartridge](HANDHELD.md) has separate routes and records. The guide below covers the full web and Android campaign.
+
 The goal of each campaign stage is to reach its exit. Collecting gems, taking high routes, defeating enemies, and finishing quickly improve the score. The last campaign stage requires defeating the Storm Baron before escaping to the exit.
 
 ## Movement
