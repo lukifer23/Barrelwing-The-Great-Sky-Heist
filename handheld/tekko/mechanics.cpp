@@ -1,7 +1,7 @@
 // Run the real campaign simulation on the handheld without opening a window or a save.
 #include "campaign.hpp"
 #include "brawl.hpp"
-#include "cloudvine.hpp"
+#include "acorn_trail.hpp"
 #include "pilot.hpp"
 #include "presentation.hpp"
 #include <algorithm>
@@ -14,7 +14,7 @@ static void check(bool ok, const char* message) {
     if (!ok) { std::printf("FAIL %s\n",message); std::exit(1); }
 }
 static bool heard(const Campaign& game, Campaign::Cue cue) {
-    return std::find(game.cues.begin(),game.cues.end(),cue)!=game.cues.end();
+    return game.heard(cue);
 }
 static float height(int held) {
     Campaign game;
@@ -74,6 +74,9 @@ static void powers() {
             place(game,obj.x,obj.y+8);
             game.step({});
             check(heard(game,Campaign::Cue::magic),"power pickup");
+            Campaign restored(game.progress);
+            check(game.saveRequested() && restored.progress.boosts == game.progress.boosts,
+                  "pickup should survive checkpoint recovery");
             if (obj.name=="priority") check(game.progress.score==40,"double coin value");
             else if (obj.name=="swift") check(game.swiftTicks()>0,"Swift activation");
             else if (obj.name=="shield") {
@@ -122,11 +125,11 @@ static void driftChecks() {
     // Enter at a second phase of the oscillating gates. From here only
     // run, jump and dash inputs drive the whole level, including all gems.
     Campaign route(s);
-    for(int i=0;i<189;++i) route.step({});
-    test::pilotDrift(route,[&](Input input){route.step(input);});
+    test::driftTreasures(route);
     check(std::count_if(route.entities.begin(),route.entities.end(),[](const auto& e) {
         return e.object.kind==ObjectKind::gem && e.removed;
-    })==3 && route.progress.lives==3,"three-gem route");
+    })==3 && !route.progress.deaths && route.progress.coins>=40 &&
+              route.progress.lives==3+route.progress.coins/40,"three-gem route and 40-acorn bonus");
     auto retry=route.progress;
     retry.lives=1;
     Campaign death(retry);
@@ -168,7 +171,8 @@ static void hazards() {
     std::puts("Barrel contact, immunity, bounce, dash and stomp passed");
 }
 static void windChannels() {
-    check(std::size(content::channels)==2,"channel count");
+    const auto channels=Campaign(Snapshot{.stageId=3}).stage.channels;
+    check(channels.size()==2,"channel count");
     int moving=0, passed=0;
     auto traverse=[&](const Channel& zone, float entryY, std::initializer_list<int> taps) {
         Courier p{zone.left,entryY};
@@ -199,8 +203,8 @@ static void windChannels() {
         }
         check(p.x>=zone.right && p.y<=260,"flight exit below landing");
     };
-    traverse(content::channels[0],256,{43,100,119,142,172,188,258,279,289,323,349,362,373});
-    traverse(content::channels[1],288,{35,84,105,123,144,191,208,219,233,246,287,309,321,333,346});
+    traverse(channels[0],256,{43,100,119,142,172,188,258,279,289,323,349,362,373});
+    traverse(channels[1],288,{35,84,105,123,144,191,208,219,233,246,287,309,321,333,346});
     check(moving==4 && passed==10,"missing flight coverage");
     std::puts("Cloudvine two flight channels, 10 gates including 4 moving passed");
 }

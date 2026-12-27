@@ -14,11 +14,12 @@
 
 #include "../tekko/presentation.hpp"
 #include "acorn_trail.hpp"
-#include "cloudvine.hpp"
 #include "journal.hpp"
+#include "navigation.hpp"
 #include "sprint.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -35,29 +36,73 @@ void check(bool ok, const char* operation) {
     if (!ok) throw std::runtime_error(std::string(operation) + ": " + SDL_GetError());
 }
 
+// Scroll past the edge of the frame without submitting invisible geometry.
+// Also catch bad coordinates (e.g. an unsigned offset wrapping around) in
+// the offscreen tour, before SDL rounds floats to native pixel positions.
+bool visible(const SDL_FRect& box) {
+#ifdef BARRELWING_FRONTEND_TEST
+    if (!(std::abs(box.x) < 32768 && std::abs(box.y) < 32768 &&
+          box.w >= 0 && box.w < 32768 && box.h >= 0 && box.h < 32768))
+        throw std::runtime_error("Invalid draw bounds at " + std::to_string(box.x) + ", " + std::to_string(box.y) +
+                                 " size " + std::to_string(box.w) + " x " + std::to_string(box.h));
+#endif
+    return box.w > 0 && box.h > 0 && box.x < width && box.y < height && box.x + box.w > 0 && box.y + box.h > 0;
+}
+
 class Art {
-    struct Image { SDL_Texture* texture; float w, h; int frames; };
+    using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+    struct Image { Texture texture; float w, h; int frames; };
     SDL_Renderer* renderer;
     std::unordered_map<std::string_view, Image> images;
+#ifdef BARRELWING_SDL2
+    // A software blitter pays to scale and modulate a whole sky every
+    // frame. Cache one tile per parallax layer, never a whole level.
+    struct SkyTile {
+        Texture tile{nullptr,SDL_DestroyTexture};
+        std::string_view key;
+        int w = 0, h = 0;
+        SDL_Color color{};
+    };
+    std::array<SkyTile,4> skyTiles;
+    bool cacheSky = false;
+#endif
 public:
     Art(SDL_Renderer* renderer, const Path& directory) : renderer(renderer) {
+#ifdef BARRELWING_SDL2
+        SDL_RendererInfo info{};
+        cacheSky = SDL_GetRendererInfo(renderer,&info)==0 && (info.flags & SDL_RENDERER_SOFTWARE) &&
+            SDL_RenderTargetSupported(renderer);
+#endif
+        images.reserve(std::size(content::textures));
         for (const auto& spec : content::textures) {
 #ifdef BARRELWING_SDL2
             (void)directory;
-            std::istringstream file{std::string(resource(std::string(spec.key)+".rgba"))};
+            // The ARM asset bank already lives in memory. Upload from it
+            // directly instead of allocating two more copies of each sheet.
+            const auto file = resource(std::string(spec.key)+".rgba");
+            if (file.size() < 8) throw std::runtime_error("Missing texture header");
+            const auto* header = reinterpret_cast<const unsigned char*>(file.data());
 #else
             std::ifstream file(directory / (std::string(spec.key) + ".rgba"), std::ios::binary);
-#endif
             std::array<unsigned char, 8> header{};
-            file.read(reinterpret_cast<char*>(header.data()), header.size());
+            if (!file.read(reinterpret_cast<char*>(header.data()), header.size()))
+                throw std::runtime_error("Missing texture header");
+#endif
             auto dimension = [&](int at) {
                 return unsigned(header[at]) | (unsigned(header[at + 1]) << 8) | (unsigned(header[at + 2]) << 16) | (unsigned(header[at + 3]) << 24);
             };
             const auto w = dimension(0), h = dimension(4);
-            if (!file || !w || !h || w > 4096 || h > 4096) throw std::runtime_error(std::string("Unreadable image ") + spec.key);
+            if (!w || !h || w > 4096 || h > 4096 || w < unsigned(spec.frameWidth*spec.frames) || h < unsigned(spec.frameHeight))
+                throw std::runtime_error(std::string("Unreadable image ") + spec.key);
+#ifdef BARRELWING_SDL2
+            const auto pixels = file.substr(8);
+            if (pixels.size() != w*h*4) throw std::runtime_error(std::string("Truncated image ") + spec.key);
+#else
             std::vector<char> pixels(w * h * 4);
             if (!file.read(pixels.data(), pixels.size())) throw std::runtime_error(std::string("Truncated image ") + spec.key);
-            auto* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+#endif
+            Texture uploaded(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h), SDL_DestroyTexture);
+            auto* texture = uploaded.get();
             check(texture, "Create texture");
             const auto result = SDL_UpdateTexture(texture, nullptr, pixels.data(), w * 4);
 #ifdef BARRELWING_SDL2
@@ -71,33 +116,69 @@ public:
 #else
             SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 #endif
-            images.emplace(spec.key, Image{texture, float(spec.frameWidth), float(spec.frameHeight), spec.frames});
+            images.emplace(spec.key, Image{std::move(uploaded), float(spec.frameWidth), float(spec.frameHeight), spec.frames});
         }
     }
-    ~Art() { for (auto& entry : images) SDL_DestroyTexture(entry.second.texture); }
 
     void tint(std::string_view key, SDL_Color color) {
-        auto* texture = images.at(key).texture;
+        auto* texture = images.at(key).texture.get();
         SDL_SetTextureColorMod(texture,color.r,color.g,color.b);
         SDL_SetTextureAlphaMod(texture,color.a);
     }
+#ifdef BARRELWING_SDL2
+    void invalidateSky() {
+        for (auto& entry : skyTiles) entry.key={};
+    }
+    SDL_Texture* skyTile(size_t index, std::string_view key, SDL_Color color, int w, int h) {
+        if (!cacheSky || index >= skyTiles.size()) return nullptr;
+        auto& entry = skyTiles[index];
+        auto& t = entry.tile;
+        if (!t || entry.w!=w || entry.h!=h) {
+            t.reset(SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,w,h));
+            if (!t) { cacheSky = false; return nullptr; }
+            SDL_SetTextureBlendMode(t.get(),SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(t.get(),SDL_ScaleModeNearest);
+            entry.w=w;
+            entry.h=h;
+            entry.key={};
+        }
+        const auto c = entry.color;
+        if (entry.key==key && c.r==color.r && c.g==color.g && c.b==color.b && c.a==color.a) return t.get();
+
+        auto* target = SDL_GetRenderTarget(renderer);
+        auto* source = images.at(key).texture.get();
+        if (SDL_SetRenderTarget(renderer,t.get())!=0) { cacheSky=false; return nullptr; }
+        // Copy straight alpha so transparent parts still reveal lower layers.
+        SDL_SetTextureBlendMode(source,SDL_BLENDMODE_NONE);
+        const bool ok = SDL_RenderCopy(renderer,source,nullptr,nullptr)==0;
+        SDL_SetTextureBlendMode(source,SDL_BLENDMODE_BLEND);
+        check(SDL_SetRenderTarget(renderer,target)==0,"Restore backdrop");
+        if (!ok) { cacheSky=false; return nullptr; }
+        entry.key=key;
+        entry.color=color;
+        return t.get();
+    }
+#endif
     void draw(std::string_view key, float x, float y, float w, float h, int frame = 0, bool flip = false) const {
+        const SDL_FRect destination{std::round(x), std::round(y), w, h};
+        if (!visible(destination)) return;
         const auto& image = images.at(key);
         const SDL_FRect source{float(frame % image.frames) * image.w, 0, image.w, image.h};
-        const SDL_FRect destination{std::round(x), std::round(y), w, h};
 #ifdef BARRELWING_SDL2
         const SDL_Rect crop{int(source.x),0,int(source.w),int(source.h)};
-        SDL_RenderCopyExF(renderer,image.texture,&crop,&destination,0,nullptr,flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        if (flip) SDL_RenderCopyExF(renderer,image.texture.get(),&crop,&destination,0,nullptr,SDL_FLIP_HORIZONTAL);
+        else SDL_RenderCopyF(renderer,image.texture.get(),&crop,&destination);
 #else
-        SDL_RenderTextureRotated(renderer, image.texture, &source, &destination, 0, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        SDL_RenderTextureRotated(renderer, image.texture.get(), &source, &destination, 0, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 #endif
     }
-    void sprite(std::string_view key, float x, float bottom, int frame = 0) const {
+    void sprite(std::string_view key, float x, float bottom, int frame = 0, bool flip = false, float scale = 1) const {
         const auto& image = images.at(key);
-        draw(key, x - image.w / 2, bottom - image.h, image.w, image.h, frame);
+        draw(key, x - image.w * scale / 2, bottom - image.h * scale, image.w * scale, image.h * scale, frame, flip);
     }
     void tile(std::string_view key, float x, float y, float w, float h) const {
         const SDL_FRect destination{std::round(x), std::round(y), w, h};
+        if (!visible(destination)) return;
 #ifdef BARRELWING_SDL2
         const auto& image = images.at(key);
         for (int j=0; j<h && destination.y+j<height; j+=int(image.h)) {
@@ -106,11 +187,11 @@ public:
                 if (destination.x+i+image.w<=0) continue;
                 SDL_Rect crop{0,0,int(std::min(image.w,w-i)),int(std::min(image.h,h-j))};
                 SDL_FRect dst{destination.x+i,destination.y+j,float(crop.w),float(crop.h)};
-                SDL_RenderCopyF(renderer,image.texture,&crop,&dst);
+                SDL_RenderCopyF(renderer,image.texture.get(),&crop,&dst);
             }
         }
 #else
-        SDL_RenderTextureTiled(renderer, images.at(key).texture, nullptr, 1, &destination);
+        SDL_RenderTextureTiled(renderer, images.at(key).texture.get(), nullptr, 1, &destination);
 #endif
     }
 };
@@ -291,7 +372,8 @@ public:
 #include "../tekko/font.hpp"
 #endif
 class Game {
-    enum class Screen { title, profiles, delivery, restart, play, pause, results, defeat, classes, code, ready, race, rest, report, setup, fight, breakTime, verdict, records, settings };
+    enum class Screen { title, profiles, map, delivery, restart, play, pause, results, defeat, ending,
+                        classes, code, ready, race, rest, report, setup, fight, breakTime, verdict, records, settings };
     SDL_Renderer* renderer;
 #ifdef BARRELWING_SDL2
     PixelFont font{renderer};
@@ -309,16 +391,19 @@ class Game {
     bool recovering = false, exiting = false;
     int recoveryChoice = 0;
     int resultDelay = 0;
+    bool waitingForMove = false;
     int noticeTicks = 0;
     std::string_view notice;
     SDL_Color noticeColor = cyan;
 #ifdef BARRELWING_SDL2
     std::optional<Courier> previous;
+    bool background = false, unfocused = false;
 #endif
 
 #include "sprint_ui.inc"
 #include "menu_ui.inc"
 #include "brawl_ui.inc"
+#include "route_book.inc"
 
     bool finish(bool quit) {
         if (screen == Screen::play) pause();
@@ -340,11 +425,8 @@ class Game {
 #endif
         screen = target;
         choice = focus;
-        resultDelay = (target == Screen::results || target == Screen::defeat || target==Screen::report || target==Screen::verdict) ? 24 : 0;
-    }
-    int unlocked() {
-        if(!profile().bridgeUnlocked) return 1;
-        return profile().best(2)>0 ? 3 : 2;
+        resultDelay = target == Screen::ending ? 60 :
+            (target == Screen::results || target == Screen::defeat || target==Screen::report || target==Screen::verdict) ? 24 : 0;
     }
     int stageIndex(int id) const {
         for(int i=0;i<int(std::size(content::stages));++i)
@@ -355,7 +437,18 @@ class Game {
         return screen==Screen::results && stageIndex(campaign->stage.id)+1<int(std::size(content::stages));
     }
     void select(Buttons k, int count) { choice = (choice + int(k.down) - int(k.up) + count) % count; }
-    void begin(const Snapshot& saved) { noticeTicks=0; campaign.emplace(saved); persist(); audio.track("forest"); open(Screen::play); }
+    void begin(const Snapshot& saved) {
+        noticeTicks = 0;
+        flashes = {};
+        launchTick = saved.ticks;
+        hurtFrames = 0;
+        campaign.emplace(saved);
+        waitingForMove = true;
+        followCourier(true);
+        persist();
+        audio.track(campaign->stage.theme);
+        open(Screen::play);
+    }
     void pause() { persist(); open(Screen::pause); }
     void persist() {
         if (campaign->status != Campaign::Status::playing) return;
@@ -364,8 +457,25 @@ class Game {
         campaign->acknowledgeSave();
     }
 
+#ifdef BARRELWING_FRONTEND_TEST
+    std::vector<SDL_FRect> labels;
+#endif
     void text(std::string_view label, float x, float y, SDL_Color color = cream, float scale = 1, bool center = false) {
         if (center) x -= float(label.size()) * 4 * scale;
+#ifdef BARRELWING_FRONTEND_TEST
+        // Signs, arrows and warnings in the scrolling world can clip.
+        // The HUD, menus and longer instructions must stay readable.
+        if (label.size()>3) {
+            const SDL_FRect box{x,y,float(label.size())*8*scale,8*scale};
+            if (x<0 || y<0 || x+box.w>width || y+box.h>height)
+                throw std::runtime_error("Text outside viewport: "+std::string(label));
+            for (const auto& other : labels) {
+                if (x+box.w>other.x && y+box.h>other.y && x<other.x+other.w && y<other.y+other.h)
+                    throw std::runtime_error("Text overlaps another label: "+std::string(label));
+            }
+            labels.push_back(box);
+        }
+#endif
 #ifdef BARRELWING_SDL2
         font.draw(label,x,y,color,scale);
 #else
@@ -388,12 +498,13 @@ class Game {
         SDL_RenderRect(renderer, &box);
 #endif
     }
-    void menu(int y, std::initializer_list<std::string> lines) {
+    void menu(int y, std::initializer_list<std::string> lines, int selected = -1) {
+        const int focus = selected < 0 ? choice : selected;
         int index = 0;
         for (const auto& line : lines) {
-            if(index==choice) fill(70,y-5,340,26,{49,65,90,255});
-            text(index == choice ? ">" : " ", 77, float(y), gold, 2);
-            text(line, 101, float(y), index == choice ? gold : cream, 2);
+            if(index==focus) fill(70,y-5,340,26,{49,65,90,255});
+            text(index == focus ? ">" : " ", 77, float(y), gold, 2);
+            text(line, 101, float(y), index == focus ? gold : cream, 2);
             ++index;
             y += 31;
         }
@@ -403,19 +514,25 @@ class Game {
         if(mode==3) return std::to_string(index+1)+"  "+std::to_string(p.wins)+" W  "+std::to_string(p.losses)+" L";
         if(mode==1) return std::to_string(index+1)+"  CLASSIC "+std::to_string(p.sprintBest[0]);
         if(mode==2) return std::to_string(index+1)+"  COURSES "+std::to_string(p.family.size());
-        return std::to_string(index + 1) + (p.run ? " DELIVERY SAVED" : p.best(3) ? " DRIFT CLEARED" : p.best(2) ? " BRIDGE CLEARED" : p.bestScore ? " TRAIL CLEARED" : " NEW COURIER");
+        const int complete = p.cleared();
+        if (!p.run && !complete) return std::to_string(index + 1) + "  NEW COURIER";
+        return std::to_string(index + 1) + "  " + std::to_string(complete) + "/" + std::to_string(stageCount) +
+            (p.run ? " SAVED" : complete == stageCount ? " DONE!" : " CLEAR");
     }
     void fill(float x,float y,float w,float h,SDL_Color c) {
-        SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,c.a);
         const SDL_FRect rect{std::round(x),std::round(y),w,h};
+        if (!visible(rect)) return;
+        SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,c.a);
 #ifdef BARRELWING_SDL2
         SDL_RenderFillRectF(renderer,&rect);
 #else
         SDL_RenderFillRect(renderer,&rect);
 #endif
     }
+#include "backdrop.inc"
+#include "stage_art.inc"
     void windScene(float camera,float top) {
-        for(const auto& z:content::channels) {
+        for(const auto& z:campaign->stage.channels) {
             if(z.right<camera || z.left>camera+width) continue;
             const float left=z.left-camera;
             fill(left,z.top-top,z.right-z.left,z.bottom-z.top,{21,47,92,106});
@@ -447,28 +564,42 @@ class Game {
                 }
             }
         }
-        for(const auto& spark:campaign->sparks) {
-            fill(spark.x-camera-5,spark.y-top-5,10,10,{177,41,86,255});
-            fill(spark.x-camera-3,spark.y-top-3,6,6,cream);
-        }
     }
     void drawStage(float camera, float top, const Courier& p) {
-        if(campaign->stage.id==3) windScene(camera,top);
+        const auto& stage = campaign->stage;
+        const bool metal = stage.theme == "factory";
+        const bool storm = stage.theme == "storm";
+        const auto tick = campaign->progress.ticks;
+        const auto& sky = content::chapters[stage.chapter-1];
+        const auto ambient = rgb(sky.tint);
+        const auto rim = SDL_Color{Uint8((255+ambient.r)/2),Uint8((255+ambient.g)/2),Uint8((255+ambient.b)/2),255};
+        for (auto key : {"forest_fill", "factory_fill", "storm_fill"}) art.tint(key,ambient);
+        for (auto key : {"forest_top", "factory_top", "storm_top"}) art.tint(key,rim);
+        windScene(camera,top);
         // Keep scenery behind the walkable outline, pickups and ladder rails.
-        art.tint("tree",{140,174,174,112});
+        art.tint("tree", {180,210,196,165});
+        art.tint("bg_clouds", {234,211,255,121});
+        art.tint("crate", {180,174,187,210});
         for (const auto& e : campaign->entities) {
-            if (e.object.kind==ObjectKind::decor && e.x>=camera-120 && e.x<=camera+width+120)
-                art.sprite(e.object.name,e.x-camera,e.y-top);
+            if (e.object.kind == ObjectKind::decor && e.x >= camera-240 && e.x <= camera+width+240)
+                art.sprite(e.object.alternate, e.x-camera, e.y-top, 0, false, e.object.parameter);
         }
         for (const auto& block : campaign->stage.terrain) {
             if (block.x + block.w < camera || block.x > camera + width) continue;
             const float x = block.x - camera, y = block.y - top;
-            if (block.plank) art.draw("plank", x, y, block.w, 12);
+            if (y > height || y + block.h < 0) continue;
+            if (block.plank) art.tile("plank", x, y, block.w, 12);
             else {
-                art.tile("forest_fill", x, y, block.w, block.h);
-                art.tile("forest_top", x, y, block.w, float(campaign->stage.tile));
+                const bool bolts = metal || block.metal;
+                const float depth = block.y+block.h == stage.height ? std::max(block.h, height-y) : block.h;
+                art.tile(bolts ? "factory_fill" : storm ? "storm_fill" : "forest_fill", x, y, block.w, depth);
+                art.tile(bolts ? "factory_top" : storm ? "storm_top" : "forest_top", x, y, block.w, std::min(block.h, bolts ? 18.f : 32.f));
+                groundShade(block,x,y,depth,sky.weather=="snow" && !bolts);
             }
         }
+        // Other modes share the art bank and have their own lighting.
+        for (auto key : {"forest_fill","factory_fill","storm_fill","forest_top","factory_top","storm_top"})
+            art.tint(key,{255,255,255,255});
         for (const auto& entity : campaign->entities) {
             if (entity.object.kind != ObjectKind::ladder) continue;
             const float x=entity.x-camera, y=entity.y-top, length=entity.object.parameter;
@@ -482,19 +613,49 @@ class Game {
                 fill(x-8,y+rung,17,4,{52,29,33,255});
                 fill(x-7,y+rung,15,2,cream);
             }
-            art.draw("vine",x-17,y-4,34,21);
+            if (!metal) art.draw("vine",x-17,y-4,34,21);
         }
         for (const auto& entity : campaign->entities) {
-            if (entity.removed || entity.x < camera - 120 || entity.x > camera + width + 120) continue;
             const auto& spec = entity.object;
+            if (entity.removed && spec.kind != ObjectKind::lever) continue;
             const float x = entity.x - camera, y = entity.y - top;
+            if (x < -220 || x > width + 220 || y > height + 130 || (y < -40 && spec.kind != ObjectKind::gate && spec.kind != ObjectKind::updraft)) continue;
             switch (spec.kind) {
             case ObjectKind::decor: break;
-            case ObjectKind::enemy:
-                if(spec.name=="wisp") {
-                    art.draw(spec.name,x-20,y-40,40,40,campaign->progress.ticks/8);
-                    if(entity.timer>0) { fill(x-8,y-52,16,13,{133,37,65,255}); text("!",x-4,y-50,cream); }
-                } else art.sprite(spec.name, x, y, campaign->progress.ticks / (spec.name=="bird"?5:7));
+            case ObjectKind::enemy: drawEnemy(entity, x, y, top); break;
+            case ObjectKind::gate: drawGate(entity, x, y); break;
+            case ObjectKind::boss: break; // Draw the actor at its current position.
+            case ObjectKind::lever:
+                art.draw(entity.removed ? "switch_on" : "switch_off", x-12, y-24, 24, 24);
+                if (!entity.removed) targetArrow(x, y-31, gold);
+                break;
+            case ObjectKind::letter: envelope(x, y-13+std::sin(.09f*tick)*2); break;
+            case ObjectKind::mover:
+                art.tile("factory_plate", x-spec.parameter/2, y, spec.parameter, 12);
+                fill(x-spec.parameter/2, y, spec.parameter, 2, cyan);
+                text(spec.name == "x" ? "< >" : "^ v", x, y+2, ink, 1, true);
+                break;
+            case ObjectKind::conveyor:
+                art.tile(tick / 7 % 2 ? "conveyor_1" : "conveyor_0", x-spec.parameter/2, y, spec.parameter, 16);
+                for (float at=16; at<spec.parameter-5; at+=27) {
+                    fill(x+at-spec.parameter/2-6, y+3, 12, 11, ink);
+                    text(spec.secondary>0 ? ">" : "<", x+at-spec.parameter/2, y+5, gold, 1, true);
+                }
+                break;
+            case ObjectKind::steam: case ObjectKind::lightning: drawWeather(spec,x,y); break;
+            case ObjectKind::updraft:
+                fill(x, y, spec.parameter, spec.secondary, {95,225,230,45});
+                for (int i=0; i<9; ++i) {
+                    const float at = x + (i % 3 + .5f) * spec.parameter/3;
+                    const float yy = y + spec.secondary - std::fmod(i * 31.f + tick * 1.35f, spec.secondary);
+                    fill(at,yy,2,8,cyan);
+                    fill(at-2,yy+2,6,2,cyan);
+                    fill(at-4,yy+4,10,2,cyan);
+                }
+                break;
+            case ObjectKind::spikes:
+                art.tile("spikes", x-spec.parameter/2, y-16, spec.parameter, 16);
+                fill(x-spec.parameter/2,y-1,spec.parameter,2,{255,106,94,255});
                 break;
             case ObjectKind::flight: break;
             case ObjectKind::windCrystal:
@@ -504,10 +665,35 @@ class Game {
                 break;
             case ObjectKind::coin: art.draw("acorn", x - 10, y - 10, 20, 20, campaign->progress.ticks / 6); break;
             case ObjectKind::gem: art.draw("gem_blue", x - 9, y - 9, 18, 18); break;
-            case ObjectKind::powerup: art.draw(spec.alternate, x - 10, y - 10, 20, 20); break;
-            case ObjectKind::checkpoint: art.sprite(campaign->progress.checkpoint == spec.id ? "flag_b" : "flag_a", x, y); break;
-            case ObjectKind::spring: art.sprite("spring", x, y); break;
-            case ObjectKind::exit: art.sprite("door", x, y); break;
+            case ObjectKind::powerup:
+                if (spec.name == "stormcoat") {
+                    fill(x-10,y-10,20,20,{16,57,65,230});
+                    art.tint(spec.alternate, {110,255,174,255});
+                }
+                art.draw(spec.alternate, x - 10, y - 10, 20, 20);
+                if (spec.name == "stormcoat") {
+                    art.tint(spec.alternate, {255,255,255,255});
+                    fill(x-10,y+10,20,2,mint);
+                }
+                break;
+            case ObjectKind::checkpoint:
+                fill(x-3,y-34,4,34,ink);
+                fill(x-2,y-34,2,34,cream);
+                art.draw(campaign->progress.checkpoint == spec.id ? "flag_b" : "flag_a", x-3, y-35, 26, 25);
+                if (campaign->progress.checkpoint == spec.id) fill(x-6,y-3,11,3,mint);
+                break;
+            case ObjectKind::spring: art.sprite(entity.timer ? "spring_out" : "spring", x, y); break;
+            case ObjectKind::exit:
+                drawRecipient(entity,x,y);
+                art.sprite("door", x, y);
+                if (campaign->exitReady()) targetArrow(x,y-49,mint);
+                else {
+                    fill(x-16,y-28,32,6,ink);
+                    fill(x-15,y-27,30,4,gold);
+                    fill(x-6,y-30,12,11,ink);
+                    text(campaign->lettersLeft() ? std::to_string(campaign->lettersLeft()) : "!", x, y-28, gold, 1, true);
+                }
+                break;
             case ObjectKind::fallingPlatform:
                 art.draw("plank", x - spec.parameter / 2 + (entity.timer % 2), y, spec.parameter, 12);
                 if (entity.timer) {
@@ -537,58 +723,108 @@ class Game {
         }
         for (const auto& barrel : campaign->barrels) {
             if (barrel.y-top < -10 || barrel.y-top > height+10 || barrel.x-camera < -10 || barrel.x-camera > width+10) continue;
-            if (barrel.variant=="bouncing") {
-                fill(barrel.x-camera-5,barrel.y-top-13,10,2,gold);
-                fill(barrel.x-camera-2,barrel.y-top-15,4,2,gold);
-            }
-            art.draw(barrel.variant == "fast" ? "barrel_fast" : "barrel", barrel.x - camera - 9, barrel.y - top - 9, 18, 18);
+            drawBarrel(barrel,barrel.x-camera,barrel.y-top);
         }
-        const auto anim = campaign->protectedNow() && campaign->progress.ticks % 12 < 4 ? content::pip_hurt
-            : campaign->isClimbing() ? content::pip_climb
-            : !p.grounded ? content::pip_jump : std::abs(p.vx) > 8 ? content::pip_run : content::pip_idle;
-        const auto frame = anim.first + (campaign->progress.ticks * anim.rate / 60) % (anim.last - anim.first + 1);
+        landingShadow(camera,top,p);
+        drawBaron(camera, top);
+        for (const auto& spark : campaign->sparks) drawSpark(spark,camera,top);
+        drawFlashes(camera,top);
+        const auto anim = waitingForMove ? content::pip_idle : hurtFrames ? content::pip_hurt
+            : !p.grounded || campaign->dashing() ? content::pip_jump : std::abs(p.vx) > 8 ? content::pip_run : content::pip_idle;
+        const bool hover = campaign->waitingAtGate();
+        const bool glide = campaign->channel() && !hover && !campaign->dashing() && !hurtFrames;
+        const bool falling = !p.grounded && p.vy>45 && !campaign->dashing() && !hurtFrames;
+        const auto clock = hurtFrames ? unsigned(12-hurtFrames) : anim.first==content::pip_jump.first ? tick-launchTick : tick;
+        const int frame = glide || falling ? int(10 + tick/8%3) :
+            anim.first + int((clock * anim.rate / 60) % (anim.last - anim.first + 1));
+        if (campaign->hasShield() || campaign->coatTicks()) {
+            art.tint("shield_aura",campaign->hasShield() ? SDL_Color{255,255,255,132} : SDL_Color{125,255,164,159});
+            art.draw("shield_aura", p.x-camera-37,p.y-top-53,74,68,(tick/6)%8);
+        }
         if(campaign->dashing()) {
             for(int j=1;j<=3;++j)
                 fill(p.x-camera-p.facing*(14+j*6)-5,p.y-top-6-j*5,12,2,cyan);
         }
-        art.draw("pip", p.x - camera - 28, p.y - top - 35, 57, 45, int(frame), p.facing < 0);
-    }
-    std::string gemCount() const {
-        int total=0, found=0;
-        for (const auto& e: campaign->entities) if (e.object.kind==ObjectKind::gem) {
-            ++total;
-            found+=e.removed;
+        if (glide) {
+            fill(p.x-camera-31, p.y-top-14, 14, 1, cyan);
+            fill(p.x-camera-39, p.y-top-9, 17, 1, cream);
         }
-        return "GEMS "+std::to_string(found)+"/"+std::to_string(total);
+        const bool blink = !waitingForMove && !hurtFrames && campaign->protectedNow() && tick%12 < 3;
+        const auto* ladder = campaign->currentLadder();
+        const auto key = ladder ? "pip_ladder" : "pip";
+        if (blink) art.tint(key,{255,255,255,179});
+        if (ladder) {
+            // Anchor the gripping paw to the actual rounded rung. Holding
+            // still or climbing down follows the same frames in reverse.
+            const int offset = int(std::round(ladder->y-top)) + 5 - int(std::round(p.y-top));
+            art.draw(key,p.x-camera-20,p.y-top-31,40,40,(offset%18+18)%18);
+        } else if (hover) {
+            // Fold in the long gliding pose to keep the nose off the post.
+            constexpr int poses[]{0,1,2,1};
+            art.draw(key,p.x-camera-38,p.y-top-35,57,45,hurtFrames ? int(frame) : poses[tick/5%4]);
+        } else {
+            // Artwork frames have different amounts of transparent padding.
+            // Anchor Pip's torso over his collision box and keep the widest
+            // spin on the floor, including a dash facing left.
+            struct Pivot { int x, base; };
+            constexpr Pivot roll[]{{29,43},{32,37},{38,35},{36,45}};
+            const bool rolling = frame >= 14 && frame <= 17;
+            const bool stretched = frame >= 8 && frame <= 13;
+            const bool flip = !glide && p.facing < 0;
+            const auto anchor = rolling ? roll[frame-14] :
+                hurtFrames ? Pivot{35,32} : Pivot{stretched ? 38 : 33,35};
+            const int w = rolling ? 45 : 57, h = rolling ? 36 : 45;
+            const int offset = (anchor.x*w+28)/57;
+            art.draw(key,p.x-camera-(flip ? w-offset : offset),p.y-top-(anchor.base*h+22)/45,w,h,frame,flip);
+        }
+        if (blink) art.tint(key,{255,255,255,255});
+        if (hover) gateArrow(p.x-camera-10,p.y-top);
     }
     void route() {
-        const auto& p=campaign->courier;
-        const Object* goal=nullptr;
-        const Object* rung=nullptr;
-        int total=0, below=0;
-        for (const auto& o:campaign->stage.objects) {
-            if(o.kind==ObjectKind::exit) goal=&o;
-            if(o.kind!=ObjectKind::ladder) continue;
-            ++total;
-            if(o.y>=p.y-1) ++below;
-            else if(!rung || o.y>rung->y) rung=&o;
+        const auto& s = campaign->stage;
+        const auto& p = campaign->courier;
+        const auto& b = campaign->baron;
+        const auto& goal = *std::ranges::find(s.objects, ObjectKind::exit, &Object::kind);
+        const bool post = s.route == Route::post;
+        const bool back = post && !campaign->lettersLeft();
+        const Entity* lever = nullptr;
+        for (const auto& e : campaign->entities)
+            if (e.object.kind == ObjectKind::lever && !e.removed && std::abs(e.x-p.x)<185) lever = &e;
+        drawGems(26,37,campaign->gemMask());
+        const auto direction = [&](float x) { return x > p.x ? "RIGHT" : "LEFT"; };
+        if (b.active()) {
+            const bool warning = b.state == Baron::State::warning || b.state == Baron::State::attack;
+            const float at = b.x - std::clamp(p.x-width*.4f,0.f,float(s.width-width));
+            const bool away = at < -26 || at > width+26;
+            text(away ? (at<0 ? "<  BARON LEFT" : "BARON RIGHT  >") :
+                 b.vulnerable() ? "GO! DASH OR STOMP" : !warning ? "BARON" :
+                 b.attack == Baron::Attack::sweep ? "SWEEP! JUMP" :
+                 b.attack == Baron::Attack::flame ? "FIRE! JUMP" : "SPARKS! DODGE", 95, 33, b.vulnerable() && !away ? mint : gold);
+            for (int i = 0; i < b.maxHp; ++i)
+                art.draw(i < b.maxHp - campaign->progress.bossHits ? "ui_heart_gold" : "ui_heart_empty", 436-i*21, 31, 15, 12);
+            return;
         }
-        text(gemCount(),16,33,cyan);
-        if(campaign->waitingAtGate()) text("A RISE / WAIT TO DIP",110,33,gold);
-        else if (noticeTicks) text(notice,110,33,noticeColor);
-        else if(campaign->channel()) text("FLAP INTO THE GAPS",110,33,cyan);
-        else if(campaign->stage.id==3 && p.x<content::channels[1].left) text("RIDE THE WIND  >",110,33,gold);
-        else if (rung) {
-            const auto direction=std::abs(p.x-rung->x)<=11 ? "UP" : p.x<rung->x ? "RIGHT" : "LEFT";
-            text("LADDER "+std::to_string(below+1)+"/"+std::to_string(total)+"   "+direction,110,33,gold);
-        } else if (goal) text(goal->x>=p.x ? "DOOR TO THE RIGHT" : "DOOR TO THE LEFT",110,33,gold);
-        if (goal && (total ? goal->y!=campaign->stage.spawnY : goal->x!=campaign->stage.spawnX)) {
-            const float fraction=total ? (campaign->stage.spawnY-p.y)/(campaign->stage.spawnY-goal->y)
-                                       : (p.x-campaign->stage.spawnX)/(goal->x-campaign->stage.spawnX);
-            fill(278,34,178,5,{62,74,96,255});
-            fill(278,34,178*std::clamp(fraction,0.f,1.f),5,cyan);
-            fill(455,31,3,11,gold);
+        if (waitingForMove) text(padLabels() ? "READY! MOVE OR TAP A" : "MOVE OR TAP SPACE",95,33,mint);
+        else if (campaign->gateHint()==Campaign::GateHint::rise) text(padLabels()?"TAP A TO RISE":"TAP SPACE TO RISE",95,33,gold);
+        else if (campaign->gateHint()==Campaign::GateHint::dip) text("WAIT TO DIP",95,33,gold);
+        else if (noticeTicks) text(notice,95,33,noticeColor);
+        else if (campaign->channel()) text("FLAP INTO THE GAPS",95,33,cyan);
+        else if (s.route != Route::trail) {
+            text(towerGuide(*campaign).label(*campaign),95,33,gold);
+        } else if (lever) {
+            const bool close = std::abs(p.x-lever->x)<30;
+            const auto to = close && p.y>lever->y+18 ? "UP" : close && p.y<lever->y-24 ? "DOWN" : direction(lever->x);
+            text(std::string("LANTERN ")+to,95,33,gold);
         }
+        else if (std::abs(goal.x-p.x) < 420) text(std::string("DOOR  ") + direction(goal.x),95,33,gold);
+        else text(s.title,95,33,cream);
+        float fraction = 0;
+        if (post) fraction = (3-campaign->lettersLeft())/4.f + (back ? .25f*p.y/goal.y : 0.f);
+        else if (s.route == Route::trail) fraction = (p.x-s.spawnX)/(goal.x-s.spawnX);
+        else fraction = (p.y-s.spawnY)/(goal.y-s.spawnY);
+        fill(298,34,158,5,{62,74,96,255});
+        fill(298,34,158*std::clamp(fraction,0.f,1.f),5,cyan);
+        fill(455,31,3,11,gold);
     }
     void hud() {
         panel(7,7,466,40);
@@ -612,35 +848,38 @@ class Game {
         badge("power_triple",campaign->tripleTicks());
         badge("power_magnet",campaign->magnetTicks());
         badge("power_swift",campaign->swiftTicks());
+        if (campaign->coatTicks()) {
+            art.tint("power_shield", {110,255,174,255});
+            badge("power_shield",campaign->coatTicks());
+            art.tint("power_shield", {255,255,255,255});
+        }
         if(campaign->comboStreak()>1) {
             panel(402,51,65,20);
             text("RUN X"+std::to_string(campaign->comboStreak()),409,57,gold);
         }
-        auto hint = campaign->hint(controls.connected());
-#ifdef BARRELWING_SDL2
-        hint = campaign->hint(true);
-        if (hint.starts_with("PUSH THE STICK RIGHT")) hint="RIGHT TO RUN   A JUMP   B DASH   START PAUSE";
-        else if (hint.starts_with("PUSH THE STICK UP")) hint="UP / DOWN TO CLIMB   A TO JUMP OFF";
-        else if (hint.starts_with("RELEASE JUMP")) hint="TAP A AGAIN IN THE AIR FOR A FLAP";
-        else if (hint.starts_with("TAP DASH")) hint="B DASH THROUGH ENEMIES   LAND TO REFILL FLAPS";
-#endif
-        if (!hint.empty() && !campaign->channel()) {
-            panel(8, 307, 464, 37);
-            const auto split = hint.size() > 54 ? hint.rfind(' ', 54) : std::string_view::npos;
-            text(hint.substr(0, split), 240, 315, gold, 1, true);
-            if (split != std::string_view::npos) text(hint.substr(split + 1), 240, 329, gold, 1, true);
+        auto hint = campaign->hint(padLabels());
+        if (hint.empty() && campaign->progress.ticks < 144 && campaign->stage.chapter > 1) hint = campaign->stage.intro;
+        if (!hint.empty() && !campaign->channel() && !campaign->baron.active()) {
+            const int y = campaign->courier.y - viewTop > 295 ? 79 : 307;
+            panel(8, y, 464, 37);
+            caption(hint, y+(hint.size()>54 ? 8 : 14), gold, 54);
         }
     }
-public:
-    Game(SDL_Renderer* renderer, const Path& contentDir, const Path& saveDir)
-        : renderer(renderer), art(renderer, contentDir), audio(contentDir), journal(saveDir) {
-        audio.track("title");
 #ifdef BARRELWING_SDL2
+    void createCanvas() {
         if(SDL_RenderTargetSupported(renderer)) {
             canvas.reset(SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA8888,SDL_TEXTUREACCESS_TARGET,width,height));
             if(canvas) SDL_SetTextureScaleMode(canvas.get(),SDL_ScaleModeNearest);
         }
         if(!canvas) SDL_Log("Rendering directly to display");
+    }
+#endif
+public:
+    Game(SDL_Renderer* renderer, const Path& contentDir, const Path& saveDir)
+        : renderer(renderer), art(renderer, contentDir), audio(contentDir), journal(saveDir) {
+        audio.track("title");
+#ifdef BARRELWING_SDL2
+        createCanvas();
 #endif
     }
 
@@ -648,8 +887,22 @@ public:
         const bool disconnected = controls.removed(event);
         controls.handle(event);
 #ifdef BARRELWING_SDL2
-        const bool lost = event.type==SDL_APP_WILLENTERBACKGROUND ||
-            (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST);
+        // Driver resets invalidate the backing pixels even when SDL's
+        // texture handles survive. Rebuild from the embedded bank and
+        // leave the running delivery, controller and journal intact.
+        if (event.type==SDL_RENDER_DEVICE_RESET) {
+            canvas.reset();
+            art = Art(renderer, {});
+            font = PixelFont(renderer);
+            createCanvas();
+        } else if (event.type==SDL_RENDER_TARGETS_RESET) art.invalidateSky();
+        const bool suspended = background || unfocused;
+        if (event.type==SDL_APP_WILLENTERBACKGROUND) background = true;
+        if (event.type==SDL_APP_DIDENTERFOREGROUND) background = false;
+        if (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) unfocused = true;
+        if (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED) unfocused = false;
+        const bool lost = background || unfocused;
+        if (lost != suspended) audio.background(lost);
 #else
         const bool lost = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
 #endif
@@ -658,11 +911,20 @@ public:
         if ((disconnected || lost) && screen == Screen::race) open(Screen::rest);
     }
     bool step() {
+#ifdef BARRELWING_SDL2
+        if (background || unfocused) return true;
+#endif
         return advance(controls.take(screen == Screen::play || screen==Screen::fight));
     }
     void metrics(int frames,int hz) { fps=frames; refresh=hz; }
     const Brawl& activeBrawl() const { return bout.value(); }
     bool atTitle() const { return screen==Screen::title; }
+#ifdef BARRELWING_FRONTEND_TEST
+    int routeSelection() const { return screen == Screen::map ? selectedStage : -1; }
+    bool atEnding() const { return screen == Screen::ending; }
+    bool atControls() const { return screen == Screen::play; }
+    bool atRecovery() const { return recovering; }
+#endif
     bool inCode() const { return screen==Screen::code; }
     const Sprint& activeSprint() const { return sprint.value(); }
     const Campaign& active() const { return campaign.value(); }
@@ -675,6 +937,7 @@ public:
             return true;
         }
         if (keys.mute) audio.toggleMute();
+        if (screen == Screen::ending || screen == Screen::results) ++finaleTick;
         // Ignore repeated jumps and dashes on arrival. Direction alone must
         // never prevent a player from dismissing the result.
         if (resultDelay) {
@@ -683,6 +946,10 @@ public:
             audio.update();
             return true;
         }
+        const Screen origin = screen;
+        const int oldChoice = choice;
+        const int oldStage = selectedStage;
+        const int oldPage = recordPage;
         switch (screen) {
         case Screen::classes: case Screen::code: case Screen::ready:
         case Screen::race: case Screen::rest: case Screen::report:
@@ -693,7 +960,8 @@ public:
             break;
         case Screen::records:
             select(keys,3);
-            if(horizontalStep(keys)) recordPage^=1;
+            recordPage = (recordPage + horizontalStep(keys) + chapterCount + 3) % (chapterCount + 3);
+            if (keys.confirm) recordPage = recordPage==2 ? 0 : 2;
             if(keys.back) open(Screen::title,4);
             break;
         case Screen::settings:
@@ -723,60 +991,99 @@ public:
                 invalidCode=false;
                 previousAxis=cursor=0;
                 if(mode==3) { exhibition=profile().setup; open(Screen::setup); break; }
-                open(mode==0?Screen::delivery:mode==1?Screen::classes:Screen::code);
+                if (mode == 0) chooseDelivery();
+                else open(mode == 1 ? Screen::classes : Screen::code);
             }
             break;
+        case Screen::map: mapStep(keys); break;
         case Screen::delivery:
-            select(keys, profile().run ? 3 : unlocked()+1);
+            select(keys, 4);
             if (keys.back) open(Screen::profiles, journal.save.selected);
             else if (keys.confirm) {
-                if (choice == 0) begin(profile().run.value_or(Snapshot{}));
-                else if (choice == 1 && profile().run) open(Screen::restart);
-                else if (!profile().run && choice<unlocked()) begin(Snapshot{.stageId = content::stages[choice].id});
+                if (choice == 0) begin(*profile().run);
+                else if (choice == 1) { replacing = false; open(Screen::restart); }
+                else if (choice == 2) routeBook(stageIndex(profile().run->stageId));
                 else open(Screen::profiles, journal.save.selected);
             }
             break;
         case Screen::restart:
             select(keys, 2);
-            if (keys.back || (keys.confirm && choice == 0)) open(Screen::delivery);
-            else if (keys.confirm) begin(Snapshot{.stageId = profile().run->stageId});
+            if (keys.back || (keys.confirm && choice == 0)) {
+                if (replacing) routeBook(selectedStage);
+                else chooseDelivery();
+            } else if (keys.confirm) begin(Snapshot{.stageId = content::stages[selectedStage].id});
             break;
         case Screen::play: {
-            const bool previousShield=campaign->hasShield();
             const bool flying=campaign->channel();
-            const int previousSwift=campaign->swiftTicks();
+            const bool wasFighting = campaign->baron.active();
             if (keys.pause || keys.back) { pause(); break; }
+            // Wait for intent at a start or a restored flag. An A held
+            // over from the menu should never start the clock or a hazard.
+            if (waitingForMove && !keys.confirm && !keys.dash && !keys.move && !keys.vertical) break;
+            waitingForMove = false;
 #ifdef BARRELWING_SDL2
             previous=campaign->courier;
 #endif
+            const int deaths = campaign->progress.deaths;
             campaign->step({keys.move, keys.confirm, keys.jumpHeld, keys.dash, keys.vertical});
+            waitingForMove = deaths != campaign->progress.deaths;
+            followCourier(waitingForMove);
+#ifdef BARRELWING_SDL2
+            if (waitingForMove) previous.reset();
+#endif
+            if (wasFighting != campaign->baron.active())
+                audio.track(campaign->baron.active() ? "boss" : campaign->stage.theme);
             if (noticeTicks>0) --noticeTicks;
-            for (const auto cue : campaign->cues) {
+            if (hurtFrames) --hurtFrames;
+            for (const auto& event : campaign->cues) {
+                const auto cue = event.cue;
                 audio.play(cue);
+                if (cue == Campaign::Cue::hurt) hurtFrames = 12;
+                if (cue == Campaign::Cue::defeat) { hurtFrames = 0; flashes = {}; }
+                flash(event);
                 auto notify=[&](std::string_view message,SDL_Color tint) {
                     notice=message; noticeColor=tint; noticeTicks=54;
                 };
                 switch (cue) {
-                case Campaign::Cue::magic:
-                    if(campaign->channel()) notify(!flying ? "TAP A TO RISE" : campaign->swiftTicks()>previousSwift ? "SWIFT ON LANDING" : "WIND COVER",cyan);
+                case Campaign::Cue::magic: {
+                    const auto power = campaign->pickup;
+                    if (!flying && campaign->channel()) notify(padLabels() ? "TAP A TO RISE" : "TAP SPACE TO RISE",cyan);
+                    else if (power=="swift") notify(flying ? "SWIFT ON LANDING" : "SPEED BOOST",gold);
+                    else if (power=="triple") notify("EXTRA FLAP",cyan);
+                    else if (power=="priority") notify("DOUBLE ACORN POINTS",gold);
+                    else if (power=="magnet") notify("ACORN MAGNET",gold);
+                    else if (power=="nova") notify("ACORN NOVA",gold);
+                    else if (power=="shield") notify("SHIELD  ONE FREE HIT",cyan);
+                    else if (power=="stormcoat") notify("COAT BLOCKS WEATHER",mint);
+                    else if (power=="heart") notify("HEART",mint);
+                    else if (flying) notify("WIND COVER",cyan);
                     break;
+                }
                 case Campaign::Cue::checkpoint: notify("FLAG  HEARTS FULL",cyan); break;
-                case Campaign::Cue::hurt: notify(previousShield ? "SHIELD BLOCK" : "OUCH  -1 HEART",{255,145,135,255}); break;
+                case Campaign::Cue::unlock: notify("GATE OPEN!",mint); break;
+                case Campaign::Cue::letter: notify(campaign->lettersLeft() ? "LETTER  +250" : "MAIL READY! GO DOWN",gold); break;
+                case Campaign::Cue::block: notify("SHIELD BLOCK",cyan); break;
+                case Campaign::Cue::hurt: notify("OUCH  -1 HEART",{255,145,135,255}); break;
                 case Campaign::Cue::defeat: notify("BACK IN ACTION",gold); break;
                 case Campaign::Cue::life: notify("EXTRA LIFE",gold); break;
                 case Campaign::Cue::gem: notify("GEM  +300",cyan); break;
-                case Campaign::Cue::stomp: notify("SMASH!",gold); break;
+                case Campaign::Cue::stomp:
+                    if (campaign->pickup!="nova") notify("SMASH!",gold);
+                    break;
                 default: break;
                 }
             }
             if (campaign->status == Campaign::Status::cleared) {
-                profile().complete(campaign->stage.id,campaign->progress.score);
-                profile().run.reset();
+                scoreRecord = campaign->progress.score > profile().best(campaign->stage.id);
+                profile().finish(*campaign);
                 journal.enqueue();
-                open(Screen::results);
-                audio.track("title");
+                const bool final = stageIndex(campaign->stage.id) == stageCount - 1;
+                finaleTick = 0;
+                open(final ? Screen::ending : Screen::results);
+                audio.track(final ? "ending" : "title");
             } else if (campaign->status == Campaign::Status::gameOver) {
-                profile().run.reset();
+                // Closing the game at this prompt is equivalent to Continue.
+                profile().run = campaign->continuation();
                 journal.enqueue();
                 open(Screen::defeat);
             } else if (campaign->saveRequested()) persist();
@@ -787,19 +1094,36 @@ public:
             if (keys.pause || keys.back || (keys.confirm && choice == 0)) open(Screen::play);
             else if (keys.confirm) return finish(choice == 2);
             break;
+        case Screen::ending:
+            if (keys.confirm || keys.back || keys.pause) open(Screen::results);
+            break;
         case Screen::results:
         case Screen::defeat: {
             const bool next = hasNext();
             select(keys, next ? 3 : 2);
             if (keys.back || (keys.confirm && choice == (next ? 2 : 1))) {
-                campaign.reset(); open(Screen::delivery); audio.track("title");
+                routeBook(stageIndex(campaign->stage.id));
             } else if (keys.confirm) {
                 if (next && choice == 0) begin(Snapshot{.stageId = content::stages[stageIndex(campaign->stage.id)+1].id});
                 else if (screen == Screen::results) begin(Snapshot{.stageId = campaign->stage.id});
-                else { campaign->continueDelivery(); persist(); open(Screen::play); }
+                else {
+                    campaign->continueDelivery();
+                    waitingForMove = true;
+                    followCourier(true);
+                    persist();
+                    audio.track(campaign->stage.theme);
+                    open(Screen::play);
+                }
             }
             break;
         }
+        }
+        if (origin != Screen::play && origin != Screen::race && origin != Screen::fight &&
+            (mode == 0 || origin == Screen::title || origin == Screen::records || origin == Screen::settings)) {
+            if (screen != origin || (origin == Screen::settings && keys.confirm))
+                audio.play(Campaign::Cue::confirm);
+            else if (choice != oldChoice || selectedStage != oldStage || recordPage != oldPage)
+                audio.play(Campaign::Cue::cursor);
         }
         audio.update();
         return true;
@@ -808,6 +1132,9 @@ public:
     bool shutdown() { return !finish(true); }
 
     void draw([[maybe_unused]] float phase=1.f) {
+#ifdef BARRELWING_FRONTEND_TEST
+        labels.clear();
+#endif
         Courier shown=campaign ? campaign->courier : Courier{};
 #ifdef BARRELWING_SDL2
         if(canvas && SDL_SetRenderTarget(renderer,canvas.get())!=0) canvas.reset();
@@ -820,26 +1147,19 @@ public:
         SDL_SetRenderDrawColor(renderer, 8, 14, 24, 255);
         SDL_RenderClear(renderer);
         const float camera = sprint && (screen==Screen::race || screen==Screen::rest) ? float(sprint->distance/Sprint::unit) : campaign ? std::clamp(shown.x - width * 0.40f, 0.0f, std::max(0.0f, float(campaign->stage.width - width))) : 0;
-        const float top = campaign && campaign->stage.id==3 ? -12 : campaign && campaign->stage.height > height
-            ? std::clamp(shown.y - height * 0.64f, -30.0f, float(campaign->stage.height - height)) : -26;
-        const bool bridge=campaign && campaign->stage.id==2;
-        const float ascent=bridge ? std::clamp(1.f-top/float(campaign->stage.height-height),0.f,1.f) : 0.f;
-        // Overlap the layers. Keep the opaque sky behind
-        // transparent ridges so their lower seams never cut through the scene.
-        auto layer=[&](std::string_view key,float speed,float y,SDL_Color tint) {
-            art.tint(key,tint);
-            for(int i=0; layerX(camera*speed,i)<width; ++i)
-                art.draw(key,layerX(camera*speed,i),y,288,376);
-        };
-        layer("bg_forest_clouds",.06f,-16+16*ascent,bridge ?
-            SDL_Color{255,Uint8(179+50*ascent),Uint8(138+66*ascent),255} : SDL_Color{255,255,255,255});
-        layer("bg_forest_mountains",.14f,-51+48*ascent,{160,209,229,164});
-        layer("bg_forest_trees",.38f,-58+58*ascent,bridge ?
-            SDL_Color{143,140,133,255} : SDL_Color{130,155,157,255});
-        // Extend the dark base of the treeline below its last row.
-        fill(0,318+58*ascent,width,42,bridge ? SDL_Color{0,44,67,255} : SDL_Color{0,49,78,255});
+        const float top = campaign ? std::lerp(previousTop, viewTop, screen == Screen::play ? std::clamp(phase, 0.f, 1.f) : 1.f) : 0.f;
+        backdrop(camera,top);
         if (campaign) drawStage(camera, top, shown);
-        switch (screen) {
+        if (recovering) {
+            fill(0,0,width,height,{10,14,32,130});
+            panel(30, 53, 420, 254);
+            text("SAVE FAILED", 240, 78, gold, 2, true);
+            text(journal.newerSave() ? "Newer save found. Reopen to use it." :
+                 "Keep the game open to retry.",240,111,cream,1,true);
+            menu(143, {"RETRY SAVE", "GO BACK", "EXIT WITHOUT SAVING"}, recoveryChoice);
+            if (recoveryChoice==2) text("Exiting will lose unsaved progress.",240,247,gold,1,true);
+            text(padLabels()?"A SELECT    B GO BACK":"ENTER SELECT    ESC GO BACK",240,278,cyan,1,true);
+        } else switch (screen) {
         case Screen::classes: case Screen::code: case Screen::ready:
         case Screen::race: case Screen::rest: case Screen::report:
             drawSprint();
@@ -856,59 +1176,30 @@ public:
             menu(131, {profileLabel(0), profileLabel(1), profileLabel(2)});
             text(mode==0?saveSummary(choice):mode==1?"GALE BEST "+std::to_string(journal.save.profiles[choice].sprintBest[1]):
                 mode==2?"BEST SCORE PER CODE":"ONLY FINISHED MATCHES COUNT",240,247,cyan,1,true);
-            text("A SELECT    B MAIN MENU",240,287,gold,1,true);
+            text(padLabels() ? "A SELECT    B MAIN MENU" : "ENTER SELECT    ESC MAIN MENU",240,287,gold,1,true);
             break;
-        case Screen::delivery: {
-            panel(58, 56, 364, 250);
-            text("VERDANT CANOPY", 240, 80, cream, 2, true);
-            const auto& stage = content::stages[profile().run ? stageIndex(profile().run->stageId) : choice<unlocked()?choice:0];
-            text(stage.title, 240, 115, gold, 1, true);
-            text(stage.intro, 240, 133, cream, 1, true);
-            text(padLabels() ? "A JUMP / FLAP   B DASH   START PAUSE" : "SPACE JUMP / FLAP   J DASH   P PAUSE", 240, 272, cyan, 1, true);
-            if (profile().run) menu(153, {"RESUME DELIVERY", "RESTART DELIVERY", "PROFILES"});
-            else if (unlocked()==3) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "CLOUDVINE DRIFT", "PROFILES"});
-            else if (profile().bridgeUnlocked) menu(153, {"ACORN TRAIL", "BARREL BRIDGE", "PROFILES"});
-            else menu(153, {"START DELIVERY", "PROFILES"});
-            break;
-        }
+        case Screen::map: drawMap(); break;
+        case Screen::delivery: drawResume(); break;
         case Screen::restart:
-            panel(53, 95, 374, 174);
-            text("REPLACE CHECKPOINT?", 240, 116, cream, 2, true);
-            menu(156, {"KEEP CHECKPOINT", "START OVER"});
+            panel(32, 72, 416, 217);
+            text("REPLACE SAVED RUN?", 240, 95, cream, 2, true);
+            text(saveSummary(journal.save.selected), 240, 132, cyan, 1, true);
+            text("Start " + std::string(content::stages[selectedStage].title) + " from the beginning?", 240, 154, cream, 1, true);
+            menu(193, {"KEEP SAVED RUN", "START OVER"});
             break;
         case Screen::play: hud(); break;
-        case Screen::pause:
-            panel(58, 70, 364, 221);
-            text("PAUSED", 240, 94, cream, 2, true);
-            menu(134, {"RESUME", "SAVE TO MAIN MENU", "SAVE AND EXIT"});
-            text(saveSummary(journal.save.selected),240,250,cyan,1,true);
-            text("RESUME LATER FROM FLAG OR START",240,269,cream,1,true);
-            break;
-        case Screen::results: case Screen::defeat: {
-            panel(53, 51, 374, 244);
-            const bool cleared = screen == Screen::results;
-            text(cleared ? "DELIVERY COMPLETE" : "OUT OF LIVES", 240, 76, cream, 2, true);
-            text("SCORE " + std::to_string(campaign->progress.score), 240, 115, gold, 2, true);
-            text("ACORNS " + std::to_string(campaign->progress.coins)+"     "+gemCount(), 240, 144, cyan, 1, true);
-            if (resultDelay) text(resultDelay == 1 ? "RELEASE BUTTONS" : "DELIVERY REPORT", 240, 199, cyan, 1, true);
-            else if (hasNext()) menu(173, {"NEXT DELIVERY", "REPLAY", "RETURN"});
-            else menu(173, {cleared ? "REPLAY" : "CONTINUE", "RETURN"});
-            break;
-        }
+        case Screen::pause: drawPause(); break;
+        case Screen::results: case Screen::defeat: drawReport(); break;
+        case Screen::ending: drawEnding(); break;
         }
         if(journal.save.showFps && fps>0) {
             fill(404,0,76,13,{12,22,42,255});
             text(std::to_string(fps)+" FPS",442,3,cyan,1,true);
         }
-        if (recovering) {
-            panel(30, 60, 420, 240);
-            text("SAVE FAILED", 240, 90, gold, 2, true);
-            const int original = choice;
-            choice = recoveryChoice;
-            menu(132, {"RETRY SAVE", "GO BACK", "EXIT WITHOUT SAVING"});
-            choice = original;
-        } else if (journal.failed()) text("SAVE UNAVAILABLE", 346, 347, gold);
-        else if(journal.saving()) text("SAVING...",396,348,gold);
+        if (!recovering) {
+            if (journal.failed()) text(journal.newerSave() ? "NEWER SAVE FOUND" : "SAVE UNAVAILABLE", 346, 347, gold);
+            else if (journal.saving()) text("SAVING...",396,348,gold);
+        }
 #ifdef BARRELWING_SDL2
         if(canvas) {
             check(SDL_SetRenderTarget(renderer,nullptr)==0,"Restore display");

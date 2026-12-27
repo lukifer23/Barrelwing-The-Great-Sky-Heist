@@ -1,6 +1,6 @@
 #pragma once
 #include "campaign.hpp"
-#include "cloudvine.hpp"
+#include "flight.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -133,5 +133,11 @@ void pilotDrift(const Campaign& c, Step step, bool checkpoint=false) {
     std::cout<<"Channels "<<zones<<", gate wait ticks "<<waits<<'\n';
     if(zones!=(resumed||checkpoint ? 1:2) || (checkpoint ? !c.progress.checkpoint : c.status!=Campaign::Status::cleared))
         throw std::runtime_error("Cloudvine route did not finish");
+}
+
+inline void driftTreasures(Campaign& game) {
+    // Let the second pair of moving gates rise before leaving the bank.
+    for (int i=0; i<210; ++i) game.step({});
+    pilotDrift(game,[&](Input input) { game.step(input); });
 }
 }

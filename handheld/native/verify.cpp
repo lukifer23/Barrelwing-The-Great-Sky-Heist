@@ -39,6 +39,45 @@ int main(int argc, char** argv) {
             expect(!protectedJournal.flush(), "future format was overwritten");
         }
         {
+            const auto folder = directory / "retry";
+            const auto blocked = folder / "delivery-0.save";
+            std::filesystem::create_directories(blocked);
+            Journal retry(folder);
+            retry.enqueue();
+            expect(!retry.flush(), "obstruction accepted as a save slot");
+            std::filesystem::rename(blocked, directory / "cleared");
+            retry.enqueue();
+            expect(retry.flush(), "retry still blocked after access restored");
+        }
+        {
+            const auto folder = directory / "boosts";
+            const Boosts boosts{true, 202, 167, 599, 555, 88};
+            Journal writer(folder), stale(folder);
+            writer.save.profiles[1].run = Snapshot{.boosts=boosts};
+            writer.enqueue();
+            expect(writer.flush(), "could not save active pickup effects");
+            stale.save.selected = 2;
+            stale.enqueue();
+            expect(!stale.flush() && stale.newerSave(), "parallel session overwrote newer progress");
+            writer.save.profiles[1].run->boosts.coat = 1000000;
+            for (int i=0; i<2; ++i) {
+                writer.enqueue();
+                expect(!writer.flush(), "invalid run promoted over a good save");
+            }
+            Journal reader(folder);
+            const auto& run = reader.save.profiles[1].run;
+            expect(run && reader.save.selected == 0 && reader.save.revision == 1 && run->boosts == boosts,
+                   "lost active pickup effects or accepted stale journal");
+            Campaign resumed(*run);
+            expect(resumed.courier.flaps == 3 && resumed.hasShield(), "resume omitted effects");
+            resumed.step({});
+            expect(resumed.progress.boosts == Boosts{true,201,166,598,554,87}, "resume reset pickup timers");
+            resumed.courier.y = resumed.stage.height + 70;
+            resumed.step({});
+            expect(resumed.progress.deaths == 1 && resumed.progress.boosts == Boosts{}, "death retained pickup timers");
+            std::cout << "Pickup resume, invalid revision, stale writer and startup retry passed\n";
+        }
+        {
             Journal rapid(directory / "rapid");
             for (int i = 0; i < 100; ++i) {
                 rapid.save.selected = i % 3;
@@ -63,7 +102,7 @@ int main(int argc, char** argv) {
             std::string original;
             std::ifstream(dir / "delivery-0.save.damaged.1") >> original;
             expect(original == "damaged", "corrupted copy not preserved");
-            std::ofstream(dir / "delivery-1.save") << "BWN6 999";
+            std::ofstream(dir / "delivery-1.save") << "BWN8 999";
             store.enqueue();
             expect(!store.flush(), "future save replaced during session");
         }
@@ -88,12 +127,33 @@ int main(int argc, char** argv) {
                 old.save.profiles[0].wins=7;
                 old.save.swapAttack=true;
                 old.enqueue();
-                expect(old.flush(),"BWN5 save");
+                expect(old.flush(),"BWN7 save");
             }
             {
                 Journal updated(dir);
                 expect(updated.save.swapAttack && updated.save.profiles[0].wins==7 &&
-                    updated.save.profiles[0].best(3)==4290 && updated.save.profiles[0].courseBest(55)==99,"BWN5 reload");
+                    updated.save.profiles[0].best(3)==4290 && updated.save.profiles[0].courseBest(55)==99,"BWN7 reload");
+            }
+            std::filesystem::remove(dir/"delivery-1.save");
+            const std::string emptyPlayer = "0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 0 0 0\n";
+            fixture("BWN5", "4 1 1 1\n450 0 1 888 1 3 4290 12 23 1 55 99 2 1 0 2 1 3 1 4 1 2\n"
+                "450 1 1 888 0 0 0 0 0 1 0 1 0 0 0 0 0 0\n3 0 3 2 0 0 0 312 0 0\n" + emptyPlayer);
+            {
+                Journal old(dir);
+                const auto& p = old.save.profiles[0];
+                const auto& r = old.save.profiles[1].run;
+                expect(p.cleared() == 3 && content::stages[p.cleared()].id == 19 && !p.gemTotal(),
+                    "BWN5 did not unlock Postroot after Drift");
+                expect(old.save.selected == 1 && old.save.swapAttack && old.save.showFps &&
+                    p.courseBest(55) == 99 && p.setup.player == 2 && p.wins == 3 && r && r->stageId == 3 &&
+                    r->ticks == 312 && r->damage, "BWN5 migration lost settings, records or a run");
+                old.enqueue();
+                expect(old.flush(),"failed to upgrade BWN5");
+            }
+            {
+                Journal upgraded(dir);
+                expect(upgraded.save.revision == 5 && upgraded.save.profiles[0].best(3) == 4290 &&
+                    upgraded.save.profiles[1].run->hearts == 2, "failed to reload upgraded BWN5");
             }
             std::filesystem::remove(dir/"delivery-1.save");
             fixture("BWN3","1 0 450 0 1 888 1 3 4290 0 0 0 0 0 0 0 0 0 0");
@@ -106,6 +166,23 @@ int main(int argc, char** argv) {
                 Journal old(dir);
                 expect(old.save.profiles[0].best(2)==888,"BWN2 migration lost Bridge");
             }
+            // Use properly checksummed expanded records to separate field
+            // validation failures from the damaged-file recovery checks.
+            const auto expanded = [&](const std::string& awards, const std::string& run, bool valid) {
+                fixture("BWN6", "5 0 0 0\n450 1 1 888 0 0 0 0 0 1 0 1 0 0 0 0 0 0\n" +
+                    awards + "\n" + run + "\n" + emptyPlayer + "0\n" + emptyPlayer + "0\n");
+                Journal store(dir);
+                expect(store.save.revision == (valid ? 5u : 0u), "BWN6 field validation failed");
+            };
+            const std::string goodMark = "1 1 370 7 1 1";
+            const std::string goodRun = "3 0 3 2 0 0 0 312 0 1 0 0";
+            expanded(goodMark, goodRun, true);
+            for (const auto* awards : {"1 1 0 7 1 1", "1 1 370 8 1 1", "1 249 370 7 1 1",
+                                       "2 1 370 7 1 1 1 380 6 1 1"})
+                expanded(awards, goodRun, false);
+            for (const auto* run : {"3 0 3 2 0 0 0 312 -1 0 0 0", "3 0 3 2 0 0 0 312 1 0 0 0",
+                                    "3 0 3 2 0 0 0 312 0 -1 0 0", "19 0 3 2 0 0 0 312 0 0 0 0"})
+                expanded(goodMark, run, false);
             for (const std::string run : {"999 0 3 3 0 0 0 0 0 0", "1 8 3 3 0 0 0 0 0 0",
                      "1 0 3 4 0 0 0 0 0 0", "1 0 3 3 0 0 0 0 1 777 0", "1 0 3 3 0 0 0 0 0 1 777",
                      "1 0 3 3 0 0 0 0 0 0 0"}) {
@@ -194,7 +271,8 @@ int main(int argc, char** argv) {
         bool jumped = false, dashed = false, flapped = false, damage = false;
         for (int frame = 0; frame < 2500 && !fromStart.progress.checkpoint; ++frame) {
             fromStart.step(agent.next(fromStart, frame, true));
-            for (const auto cue : fromStart.cues) {
+            for (const auto& event : fromStart.cues) {
+                const auto cue = event.cue;
                 jumped |= cue == Campaign::Cue::jump;
                 dashed |= cue == Campaign::Cue::dash;
                 flapped |= cue == Campaign::Cue::flap;
@@ -230,7 +308,7 @@ int main(int argc, char** argv) {
         agent = {};
         for (int frame = 0; frame < 2500 && continued.status == Campaign::Status::playing; ++frame) {
             continued.step(agent.next(continued, frame));
-            damage |= std::find(continued.cues.begin(), continued.cues.end(), Campaign::Cue::hurt) != continued.cues.end();
+            damage |= continued.heard(Campaign::Cue::hurt);
         }
         report("Resumed delivery", continued);
         expect(continued.status == Campaign::Status::cleared, "ordinary controls did not clear the resumed delivery");

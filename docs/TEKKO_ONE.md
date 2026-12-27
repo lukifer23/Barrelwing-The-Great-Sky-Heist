@@ -1,5 +1,17 @@
 # Tekko One testing
 
+## 2026-12-27 Expansion and polish checks on Linux
+
+The [240-delivery build](TEKKO_CAMPAIGN.md) was developed and verified on Linux. No console was inspected, connected or modified for this release. The entries below are records of earlier hardware runs.
+
+The local ARM executable has SHA-256 `f9ea47d9099f027a131d27b6df5eb64aa191ad2dbfaab3c1c24f5219ed82b97e`. The [game-only update](../handheld/tekko/GAME_UPDATE.md) was extracted and checked against this executable. A second build from a fresh source directory reproduced both the executable and archive byte for byte. The game passed 3,243 active frames on a 640×480 memory surface under QEMU. Linux and emulated ARM tests finished 240 deliveries, all five boss encounters, 481 checkpoint starts, both skill awards on every delivery and all 720 gems. They also covered the album, profile isolation, failed saves, retries and continuing after defeat.
+
+The Linux test pilot completed the Express route in 401,679 ticks, about 1 hour 52 minutes at 60 Hz before menus and retries. Separate stress tests tried mistimed controls on 100 runs from each starting point and flag, totaling 72,100 attempts. No invalid states or wall clips were detected. See the [test commands](../handheld/tekko/README.md#test-on-linux) for repeatable local verification.
+
+The graphics suite checked 2,256 background boundaries and compared 182 software and OpenGL ES captures, including 23 visits to residents. The mixer test covered 20 cues, six music loops, transitions, focus changes and peak limiting. The Linux suite also passed with AddressSanitizer and UndefinedBehaviorSanitizer. Leak detection was disabled.
+
+On a future device run, use an isolated journal first and preserve the shared launcher and both earlier save slots. Back up each console separately before letting the new game write [BWN7](SAVES.md#handheld-formats). Recheck display cadence, physical controls, speaker sound, cold boot and save recovery on hardware.
+
 ## 2026-12-17 Four-mode native release
 
 The installed single game file is `HOME/.local/bw-native/bw-campaign` with SHA-256 `4fbfac9a1304720e6cc6e56896df74b5e74e13349b2f1d6d18a1b4ff668b732c`. The USB readback and running process matched. The existing shared launcher and legacy content remain in place. This launcher still checks for pip.rgba before starting the game. The executable reads its own embedded data. The old binary, manifest and full backup are under `.local/rollback-bw1217`. Preserve the current journal separately before any rollback.

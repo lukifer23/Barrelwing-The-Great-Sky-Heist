@@ -136,8 +136,11 @@ void drawRace() {
     art.draw("acorn",394,14,20,20);
     text(std::to_string(s.coins),417,21,gold);
     panel(5,318,470,37);
-    text(s.blocked>0?"TAP A TO RISE":s.blocked<0?"RELEASE A TO DROP":
-        s.practice?"PRACTICE   /   START TO PAUSE":"A FLAP   /   AVOID RED SPIKES   /   START PAUSE",240,333,s.blocked?gold:cream,1,true);
+    const auto hint = s.blocked>0 ? (padLabels() ? "TAP A TO RISE" : "TAP SPACE TO RISE") :
+        s.blocked<0 ? (padLabels() ? "RELEASE A TO DROP" : "RELEASE SPACE TO DROP") :
+        s.practice ? (padLabels() ? "PRACTICE   /   START TO PAUSE" : "PRACTICE   /   P TO PAUSE") :
+        padLabels() ? "A FLAP   /   AVOID RED SPIKES   /   START PAUSE" : "SPACE FLAP   /   AVOID RED SPIKES   /   P PAUSE";
+    text(hint,240,333,s.blocked?gold:cream,1,true);
 }
 void drawSprint() {
     if(screen==Screen::classes) {
@@ -160,7 +163,7 @@ void drawSprint() {
             text(code.substr(i,1),158+i*42,158,i==cursor?gold:cream,2);
         }
         text(invalidCode?"CHECK THE SIX CHARACTERS":"LEFT / RIGHT MOVE   UP / DOWN CHANGE",240,216,invalidCode?gold:cyan,1,true);
-        text("A CHECK CODE     B BACK",240,269,cream,1,true);
+        text(padLabels() ? "A CHECK CODE     B BACK" : "ENTER CHECK CODE     ESC BACK",240,269,cream,1,true);
         return;
     }
     const auto& s=*sprint;
@@ -181,8 +184,8 @@ void drawSprint() {
         text("FLY BETWEEN THE POSTS",240,166,cream,1,true);
         text(s.practice?"NO SPIKES   /   NO RECORDS":"RED SPIKES COST A HEART",240,188,cream,1,true);
         if(!s.practice) text(std::string(s.family?"FAMILY BEST ":"CLASS BEST ")+std::to_string(sprintBest()),240,216,cyan,1,true);
-        text("A TO LAUNCH",240,258,gold,2,true);
-        text("TAP A TO RISE     B BACK",240,303,cream,1,true);
+        text(padLabels() ? "A TO LAUNCH" : "ENTER TO LAUNCH",240,258,gold,2,true);
+        text(padLabels() ? "TAP A TO RISE     B BACK" : "TAP SPACE TO RISE     ESC BACK",240,303,cream,1,true);
     } else {
         text("SCORE "+std::to_string(s.score),240,115,cream,2,true);
         text("GATES "+std::to_string(s.passes)+"    ACORNS "+std::to_string(s.coins),240,148,cream,1,true);

@@ -1,5 +1,11 @@
 # Development handoff
 
+## 2026-12-27 Tekko campaign and polish pass on Linux
+
+The [Tekko campaign](TEKKO_CAMPAIGN.md) has 20 chapters with 12 deliveries each. The first three save identities remain intact. Postroot Crossing is next after Cloudvine Drift. Use `npm run test:tekko` to check the full game locally and see the [build guide](../handheld/tekko/README.md) for optional captures, sanitizers and ARM emulation. The polished build writes [BWN7](SAVES.md#handheld-formats) and reads older journals. It keeps active powers across a save and resume. The [game-only package](../handheld/tekko/GAME_UPDATE.md) leaves the launcher in place. The separate web, Android and cartridge campaigns are unchanged.
+
+This work stayed on Linux while another session used the console. The [December 17 hardware record](TEKKO_ONE.md) is historical. Before a future installation, identify the active launcher and executable, back up both journal revisions and test with an isolated save. Preserve the shared launcher. Check the physical controls, sound, panel cadence, cold boot and save recovery when hardware is available.
+
 ## 2026-12-17 Tekko One release
 
 The active branch is `main`. The installed build contains Campaign, Sky Sprint, Family Challenge and Barrel Brawl in one ARM executable. Scoreboard compares three profiles. Controls changes the Brawl attack button and live FPS display. The shared system launcher is managed separately. Preserve it and the existing profile directory on updates.

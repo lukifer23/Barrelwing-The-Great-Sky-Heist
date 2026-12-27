@@ -4,7 +4,7 @@
 
 Use [the native build guide](NATIVE_PORT.md) and the [private SDK prerequisites](../handheld/tekko/README.md) for the single ARM game. The latest [on-device results](TEKKO_ONE.md) cover four modes. The cartridge instructions below apply to the optional GBA build.
 
-From the repository root, run `npm run check`, then `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy bash scripts/check-native.sh` for the portable simulation and SDL3 checks. With TEKKO_SDK set, run `bash handheld/tekko/build-campaign.sh` for the SDL2 tests and cross-build. Run the two native commands sequentially because both export to the same content directory.
+Run `npm run test:tekko` from the repository root for the [full campaign checks](TEKKO_CAMPAIGN.md#linux-verification) with SDL2. No handheld or ARM SDK is required. With TEKKO_SDK set, run `bash handheld/tekko/build-campaign.sh` to repeat the checks and cross-build. For the shared simulation and SDL3 preview run `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy bash scripts/check-native.sh`. Run the native commands sequentially because they export to the same content directory.
 
 ## Workstation baseline
 
@@ -25,7 +25,7 @@ npm run check
 bash scripts/check-native.sh
 ```
 
-Run the desktop build with `build/native/desktop/barrelwing`. Its optional arguments are the content directory followed by the save directory. The default uses SDL preferences. Never point a verifier at player storage. Use a new child of a real directory. The frontend renders at 480×360 in a letterboxed resizable window. The shared simulation supports Acorn Trail, Barrel Bridge and Cloudvine Drift. Rerun `npm run export:native` before compiling to generate cloudvine.hpp and include the new textures.
+Run the desktop preview with `build/native/desktop/barrelwing`. Its optional arguments are the content directory followed by the save directory. The default uses SDL preferences. Use a fresh test directory for verification. The frontend renders at 480×360 in a letterboxed resizable window. It shares the 240 Tekko deliveries. Rerun `npm run export:native` before compiling to generate `acorn_trail.hpp`, `stages.inc` and the media bank.
 
 For GBA, use existing matching SDKs or run these commands once at missing paths.
 

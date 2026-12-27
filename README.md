@@ -76,9 +76,9 @@ The app supports portrait, landscape, and changing foldable display sizes. Gamep
 
 ## Tekko One
 
-The [native game](docs/NATIVE_PORT.md) combines Campaign, Sky Sprint, offline Family Challenge and Barrel Brawl in one executable with embedded artwork and audio. The campaign includes Acorn Trail, Barrel Bridge and Cloudvine Drift. Scoreboard compares the three local profiles. Controls selects X or Y for attacks and can show live FPS.
+The [Tekko campaign](docs/TEKKO_CAMPAIGN.md) has 240 deliveries across 20 chapters. Pip can hunt for 720 gems, collect postage stamps and challenge the Baron five times. Use X and Y to turn chapter pages and Start to find the next delivery. The [native game](docs/NATIVE_PORT.md) also includes Sky Sprint, offline Family Challenge and Barrel Brawl. Three local profiles share the scoreboard.
 
-See [hardware results](docs/TEKKO_ONE.md), [save compatibility](docs/SAVES.md#handheld-formats) and [feature coverage](docs/FEATURE_PARITY.md). With the [private SDK](handheld/tekko/README.md) configured, run `bash handheld/tekko/build-campaign.sh` to build `bw-campaign`.
+Run `npm run test:tekko` for offline Linux checks with the [host prerequisites](handheld/tekko/README.md). With the private SDK configured, run `bash handheld/tekko/build-campaign.sh` to build `bw-campaign`. See [hardware results](docs/TEKKO_ONE.md), [save compatibility](docs/SAVES.md#handheld-formats) and [feature coverage](docs/FEATURE_PARITY.md).
 
 ## GBA development
 

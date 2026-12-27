@@ -40,7 +40,10 @@ int main(int argc, char** argv) {
             press(game, SDL_SCANCODE_DOWN);
             press(game, SDL_SCANCODE_RETURN);
             press(game, SDL_SCANCODE_RETURN);
-            for (int i = 0; i < 25; ++i) game.step();
+            for (int i = 0; i < 360; ++i) game.step();
+            if (game.active().progress.ticks) throw std::runtime_error("Idle start advanced before input");
+            press(game, SDL_SCANCODE_SPACE);
+            for (int i = 0; i < 24; ++i) game.step();
             capture(game, renderer, output / "acorn-trail.bmp");
             press(game, SDL_SCANCODE_P);
             capture(game, renderer, output / "paused.bmp");

@@ -24,7 +24,9 @@ public:
     void handle(const SDL_Event& e) {
         if (removed(e)) { SDL_GameControllerClose(pad); pad=nullptr; connect(); }
         if (!pad && e.type==SDL_CONTROLLERDEVICEADDED) connect();
-        if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
+        if (e.type==SDL_APP_WILLENTERBACKGROUND || e.type==SDL_APP_DIDENTERFOREGROUND ||
+            (e.type==SDL_WINDOWEVENT && (e.window.event==SDL_WINDOWEVENT_FOCUS_LOST ||
+                                        e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED))) {
             ready=false; analog=false; stick={}; edges={}; east=false;
         }
         if (ready && pad && e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.which==id()) {
@@ -47,10 +49,10 @@ public:
                 case SDL_SCANCODE_P: edges.pause=true; break;
                 case SDL_SCANCODE_K: edges.hit=edges.altHit=true; break;
                 case SDL_SCANCODE_J: edges.dash=true; break;
-                case SDL_SCANCODE_LEFT: edges.cursorStep=-1; break;
-                case SDL_SCANCODE_RIGHT: edges.cursorStep=1; break;
-                case SDL_SCANCODE_UP: edges.up=true; break;
-                case SDL_SCANCODE_DOWN: edges.down=true; break;
+                case SDL_SCANCODE_LEFT: case SDL_SCANCODE_A: edges.cursorStep=-1; break;
+                case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_D: edges.cursorStep=1; break;
+                case SDL_SCANCODE_UP: case SDL_SCANCODE_W: edges.up=true; break;
+                case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: edges.down=true; break;
                 default: break;
             }
         }
@@ -60,16 +62,23 @@ public:
         const auto* keys=SDL_GetKeyboardState(nullptr);
         k.hit |= keys[SDL_SCANCODE_K]; k.altHit |= keys[SDL_SCANCODE_K];
         k.jumpHeld=keys[SDL_SCANCODE_SPACE];
-        k.move=keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT];
-        k.vertical=keys[SDL_SCANCODE_DOWN]-keys[SDL_SCANCODE_UP];
-        if (!pad) return k;
+        k.move=int(keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D])-int(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]);
+        k.vertical=int(keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S])-int(keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]);
+        const auto movement = [&] {
+            // Preserve taps which began and ended between two simulation ticks.
+            if (playing && !k.vertical) k.vertical=int(k.down)-int(k.up);
+            if (playing && !k.move) k.move=k.cursorStep;
+            return k;
+        };
+        if (!pad) return movement();
         float x=SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTX)/32768.f;
         float y=SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTY)/32768.f;
         if (!ready) {
             ready=std::abs(x)<.18f && std::abs(y)<.18f;
             for (int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)
                 if (pressed(SDL_GameControllerButton(i))) ready=false;
-            return {};
+            // A drifting pad awaiting neutral must not swallow keyboard input.
+            return movement();
         }
         if (east) {
             if(playing) k.dash=true;
@@ -90,9 +99,6 @@ public:
             k.down |= vertical>0;
         }
         if (!k.vertical) k.vertical=dy ? dy : vertical;
-        // A short D-pad tap may begin and end between two presentation frames.
-        if(playing && !k.vertical) k.vertical=int(k.down)-int(k.up);
-        if(playing && !k.move) k.move=k.cursorStep;
-        return k;
+        return movement();
     }
 };

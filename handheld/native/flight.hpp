@@ -23,6 +23,18 @@ struct FlightGate {
 struct Channel {
     float left,top,right,bottom;
     std::span<const FlightGate> gates;
+
+    // Sparks and loose barrels can fall out of the lane. Only the solid
+    // posts, with the same moving gaps Pip sees, can stop them here.
+    bool hitsPost(float x, float y, float r, unsigned tick) const {
+        if (x+r <= left || x-r >= right || y+r <= top || y-r >= bottom) return false;
+        for (const auto& gate : gates) {
+            if (std::abs(x-gate.x) >= 11+r) continue;
+            const auto gap = gate.opening(top,bottom,tick);
+            if (y-r < gap.top || y+r > gap.bottom) return true;
+        }
+        return false;
+    }
 };
 struct FlightMotion {
     float speed,gravity,impulse,maxRise;

@@ -231,7 +231,7 @@ static void probe(SDL_Renderer* r,const Path& assets,const Path& output,const Pa
         back(); down(); accept();
         accept(); down(); accept();
         SDL_DisplayMode display{};
-        SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(SDL_RenderGetWindow(r)),&display);
+        if (auto* window=SDL_RenderGetWindow(r)) SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window),&display);
         game.metrics(0,display.refresh_rate);
         shot(game,"controls.bmp");
         check(game.shutdown(),"Result write");
@@ -263,7 +263,8 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves,boo
         check(game.step(),"Neutral frame");
         for (int i=0;i<3;++i) press(game,SDL_SCANCODE_RETURN);
     }
-    auto volume=mixer();
+    // Pacing checks run entirely on the host and need no mixer device.
+    auto volume=measure ? Volume{.fd=-1,.level=-1} : mixer();
     auto expiry=Clock::time_point::min();
     const auto interval=1s/60.0;
     auto next=Clock::now();
@@ -344,17 +345,29 @@ static void play(SDL_Renderer* renderer,const Path& assets,const Path& saves,boo
 int main(int argc,char** argv) {
     try {
         const bool pace=argc==4 && std::string_view(argv[3])=="--pace";
-        const bool test=(argc==4 || argc==5) && std::string_view(argv[3])=="--verify";
-        if (!test && !pace && argc!=1 && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify or --pace");
-        check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0,"SDL");
+        const bool headless=argc==4 && std::string_view(argv[3])=="--verify-surface";
+        const bool test=headless || ((argc==4 || argc==5) && std::string_view(argv[3])=="--verify");
+        if (!test && !pace && argc!=1 && argc!=3) throw std::runtime_error("Pass content and save directory or content and new directory --verify, --verify-surface or --pace");
+        check(SDL_Init(headless ? SDL_INIT_EVENTS : SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0,"SDL");
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"nearest");
-        SDL_ShowCursor(SDL_DISABLE);
-        SDL_Window* window=SDL_CreateWindow("Barrelwing",0,0,640,480,SDL_WINDOW_FULLSCREEN_DESKTOP);
-        check(window,"Open display");
-        SDL_Renderer* renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
-        if (!renderer) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+        SDL_Window* window=nullptr;
+        SDL_Renderer* renderer=nullptr;
+        std::unique_ptr<SDL_Surface,decltype(&SDL_FreeSurface)> surface(nullptr,SDL_FreeSurface);
+        if (headless) {
+            // The Tekko SDL2 library only has physical video backends.
+            // QEMU can exercise the same executable using a memory surface.
+            surface.reset(SDL_CreateRGBSurfaceWithFormat(0,640,480,32,SDL_PIXELFORMAT_ARGB8888));
+            check(surface!=nullptr,"Create verification surface");
+            renderer=SDL_CreateSoftwareRenderer(surface.get());
+        } else {
+            SDL_ShowCursor(SDL_DISABLE);
+            window=SDL_CreateWindow("Barrelwing",0,0,640,480,SDL_WINDOW_FULLSCREEN_DESKTOP);
+            check(window,"Open display");
+            renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
+            if (!renderer) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+        }
         check(renderer,"Renderer");
-        if (test && std::string_view(SDL_GetCurrentVideoDriver())=="dummy") SDL_RenderSetVSync(renderer,0);
+        if (test && !headless && std::string_view(SDL_GetCurrentVideoDriver())=="dummy") SDL_RenderSetVSync(renderer,0);
         SDL_RendererInfo info{};
         SDL_GetRendererInfo(renderer,&info);
         std::cout<<"Renderer "<<info.name<<" flags "<<info.flags<<std::endl;
@@ -376,7 +389,8 @@ int main(int argc,char** argv) {
         else if(argc==1) play(renderer,{},"/home/player/.local/bw-saves");
         else play(renderer,argv[1],argv[2]);
         SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
+        if (window) SDL_DestroyWindow(window);
+        surface.reset();
         SDL_Quit();
         return 0;
     } catch (const std::exception& error) {

@@ -40,6 +40,24 @@ jobs:
             artifacts/ffmpeg-*.log
             artifacts/ffmpeg-demuxers.txt
             artifacts/web-check.log
+  tekko:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Linux tools for the Tekko host build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsdl2-dev
+          python3 -m pip install --target artifacts/tekko-tools/python 'fonttools[woff]==4.60.1' pillow
+      - name: Check all Tekko deliveries, saves, sound, controls and rendering
+        run: npm run test:tekko
   android:
     runs-on: ubuntu-latest
     steps:

@@ -2,7 +2,7 @@
 
 ## Tekko One native game
 
-The [single native game](NATIVE_PORT.md) includes Campaign, Sky Sprint, Family Challenge and Barrel Brawl. Campaign runs Acorn Trail, Barrel Bridge and Cloudvine Drift. All four modes share the title screen, profiles and scoreboard. The optional GBA cartridge uses its own saves and routes.
+The [single native game](NATIVE_PORT.md) includes Campaign, Sky Sprint, Family Challenge and Barrel Brawl. The [Tekko campaign](TEKKO_CAMPAIGN.md) has 20 chapters of 12 deliveries. All four modes share the title screen, profiles and scoreboard. The optional GBA cartridge uses its own saves and routes.
 
 ## GBA route progression
 

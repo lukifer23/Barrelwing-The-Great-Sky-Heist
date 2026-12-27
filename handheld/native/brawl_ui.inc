@@ -72,9 +72,9 @@ void drawBrawl() {
             text(labels[i],59,y,i==choice?gold:cream,1.5f);
             if(i) text(i==choice?"< "+std::string(options[i])+" >":options[i],310,y,i==choice?gold:cyan,1.5f,true);
         }
-        text("LEFT / RIGHT CHANGE    START PLAY    B BACK",240,278,gold,1,true);
-        text(journal.save.swapAttack?"A JUMP   B DASH   HOLD Y TO HIT":"A JUMP   B DASH   HOLD X TO HIT",240,303,cream,1,true);
-        text("UP + B RECOVER    DOWN + B PARRY",240,322,cyan,1,true);
+        text(padLabels() ? "LEFT / RIGHT CHANGE    START PLAY    B BACK" : "LEFT / RIGHT CHANGE    P PLAY    ESC BACK",240,278,gold,1,true);
+        text(!padLabels() ? "SPACE JUMP   J DASH   HOLD K TO HIT" : journal.save.swapAttack?"A JUMP   B DASH   HOLD Y TO HIT":"A JUMP   B DASH   HOLD X TO HIT",240,303,cream,1,true);
+        text(padLabels() ? "UP + B RECOVER    DOWN + B PARRY" : "UP + J RECOVER    DOWN + J PARRY",240,322,cyan,1,true);
         return;
     }
     auto& m=*bout;
